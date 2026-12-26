@@ -1,4 +1,4 @@
-import { Connection, Panel, PlacedDevice } from '../types'
+import { Connection, Inverter, Panel, PlacedDevice } from '../types'
 import { internalBonds, terminalCapacity, terminalPolarity } from './terminals'
 
 export interface TerminalRef {
@@ -421,14 +421,72 @@ export function deviceShortLabel(device: PlacedDevice): string {
   return `${prefix[device.kind]}-${num}`
 }
 
-export function findTopologyWarnings(
+export function findShorts(devices: PlacedDevice[], connections: Connection[]): PlacedDevice[] {
+  const graph = buildGraph(devices, connections)
+  const batteries = devices.filter((d) => d.kind === 'battery')
+  const shorted: PlacedDevice[] = []
+  for (const bat of batteries) {
+    if (batteriesReached({ deviceId: bat.id, terminal: '+' }, graph).has(bat.id)) {
+      shorted.push(bat)
+    }
+  }
+  return shorted
+}
+
+// BFS from a battery's + terminal to its − terminal through wires and internal
+// bonds. Inverter terminals are walls: a path crossing an inverter is a
+// charge/discharge path, not a short.
+function batteriesReached(start: Term, graph: Graph): Set<string> {
+  const found = new Set<string>()
+  const seen = new Set<string>([tKey(start)])
+  const stack: Term[] = [start]
+  while (stack.length > 0) {
+    const cur = stack.pop()!
+    const neighbors = [...(graph.wires.get(tKey(cur)) ?? [])]
+    const bond = graph.bonds.get(tKey(cur))
+    if (bond) neighbors.push(bond)
+    for (const n of neighbors) {
+      const k = tKey(n)
+      if (seen.has(k)) continue
+      const device = graph.deviceById.get(n.deviceId)
+      if (!device) continue
+      if (device.kind === 'inverter') continue
+      seen.add(k)
+      if (device.kind === 'battery') found.add(device.id)
+      stack.push(n)
+    }
+  }
+  return found
+}
+
+// Batteries reachable from an inverter's BAT+/BAT− terminals (via wires and
+// breaker/combiner bonds, without crossing another inverter).
+export function batteriesForInverter(
+  inverterDeviceId: string,
+  devices: PlacedDevice[],
+  connections: Connection[]
+): PlacedDevice[] {
+  const graph = buildGraph(devices, connections)
+  const found = new Set<string>()
+  for (const terminal of ['bat+', 'bat-']) {
+    for (const batteryId of batteriesReached({ deviceId: inverterDeviceId, terminal }, graph)) {
+      found.add(batteryId)
+    }
+  }
+  const byId = new Map(devices.map((d) => [d.id, d]))
+  return [...found].map((id) => byId.get(id)).filter((d): d is PlacedDevice => Boolean(d))
+}
+
+export function findCircuitWarnings(
   devices: PlacedDevice[],
   connections: Connection[],
-  panelByPlacedId: Map<string, Panel>
+  panelByPlacedId: Map<string, Panel>,
+  opts?: { inverters?: Inverter[] }
 ): string[] {
   const warnings: string[] = []
   const groups = findStrings(devices, connections)
   const deviceById = new Map(devices.map((d) => [d.id, d]))
+  const inverterById = new Map((opts?.inverters ?? []).map((i) => [i.id, i]))
 
   const pos = (id: string) => {
     const d = deviceById.get(id)
@@ -474,6 +532,31 @@ export function findTopologyWarnings(
       warnings.push(`${label}: not connected to an inverter`)
     }
   })
+
+  // Unconnected batteries
+  for (const d of devices) {
+    if (d.kind !== 'battery') continue
+    if (!isTerminalWired(d.id, '+', connections) && !isTerminalWired(d.id, '-', connections)) {
+      warnings.push(`${deviceShortLabel(d)} battery is not connected`)
+    }
+  }
+
+  // Battery shorts: + and − reach each other without crossing an inverter
+  for (const bat of findShorts(devices, connections)) {
+    warnings.push(`${deviceShortLabel(bat)} battery short: + and − terminals connect without an inverter`)
+  }
+
+  // Unconnected inverter PV inputs
+  for (const d of devices) {
+    if (d.kind !== 'inverter') continue
+    const inverter = d.refId !== null ? inverterById.get(d.refId) : undefined
+    if (!inverter) continue
+    for (let i = 0; i < inverter.max_pv_inputs; i++) {
+      if (!isTerminalWired(d.id, `pv${i}+`, connections) && !isTerminalWired(d.id, `pv${i}-`, connections)) {
+        warnings.push(`${deviceShortLabel(d)} MPPT ${i + 1} input not connected`)
+      }
+    }
+  }
 
   return warnings
 }

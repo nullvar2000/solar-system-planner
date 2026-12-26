@@ -1,22 +1,24 @@
 import { useMemo } from 'react'
 import { useCanvasStore } from '../../store/canvas'
 import { usePanelStore } from '../../store/panels'
-import { findStrings, findTopologyWarnings, deviceShortLabel } from '../../lib/topology'
+import { useInverterStore } from '../../store/inverters'
+import { findStrings, findCircuitWarnings, deviceShortLabel } from '../../lib/topology'
 import { panelMap } from '../../lib/electrical'
 
 export function TopologyPanel() {
   const { devices, connections } = useCanvasStore()
   const { panels } = usePanelStore()
+  const { inverters } = useInverterStore()
 
   const panelDevices = devices.filter((d) => d.kind === 'panel')
   const groups = useMemo(
     () => findStrings(devices, connections),
     [devices, connections]
   )
-  const warnings = useMemo(() => {
-    if (panelDevices.length === 0) return []
-    return findTopologyWarnings(devices, connections, panelMap(devices, panels))
-  }, [devices, connections, panels, panelDevices.length])
+  const warnings = useMemo(
+    () => findCircuitWarnings(devices, connections, panelMap(devices, panels), { inverters }),
+    [devices, connections, panels, inverters]
+  )
 
   const deviceById = useMemo(() => new Map(devices.map((d) => [d.id, d])), [devices])
 
