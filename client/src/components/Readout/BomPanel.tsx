@@ -22,7 +22,7 @@ export function BomPanel() {
   return (
     <div>
       <div className="flex items-center justify-between mb-3">
-        <h2 className="text-sm font-semibold text-gray-500 uppercase">Bill of Materials</h2>
+        <span className="text-xs text-gray-400">{rows.length} item{rows.length === 1 ? '' : 's'}</span>
         {rows.length > 0 && (
           <button
             onClick={() => window.print()}
