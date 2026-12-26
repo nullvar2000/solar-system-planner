@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Modal } from './Modal'
 import { usePanelStore } from '../store/panels'
 import { useInverterStore } from '../store/inverters'
 import { useBatteryStore } from '../store/batteries'
@@ -31,47 +32,26 @@ export function CatalogManager() {
       </button>
 
       {open && (
-        <div
-          className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setOpen(false)
-          }}
-        >
-          <div className="bg-white rounded-lg shadow-xl w-full max-w-xl max-h-[85vh] flex flex-col m-4">
-            <div className="flex items-center justify-between px-6 py-4 border-b">
-              <h3 className="text-lg font-semibold">Device Catalog</h3>
+        <Modal title="Device Catalog" onClose={() => setOpen(false)}>
+          <div className="flex gap-1 mb-4 border-b">
+            {tabs.map((t) => (
               <button
-                onClick={() => setOpen(false)}
-                className="text-gray-400 hover:text-gray-600 text-xl leading-none"
-                aria-label="Close catalog"
+                key={t.id}
+                onClick={() => setTab(t.id)}
+                className={`px-3 py-1.5 text-sm rounded-t border border-b-0 ${
+                  tab === t.id
+                    ? 'font-semibold text-blue-700 border-gray-200 bg-white -mb-px'
+                    : 'text-gray-500 border-transparent hover:text-gray-700'
+                }`}
               >
-                ×
+                {t.label} ({t.count})
               </button>
-            </div>
-
-            <div className="flex gap-1 px-4 pt-3 border-b">
-              {tabs.map((t) => (
-                <button
-                  key={t.id}
-                  onClick={() => setTab(t.id)}
-                  className={`px-3 py-1.5 text-sm rounded-t border border-b-0 ${
-                    tab === t.id
-                      ? 'font-semibold text-blue-700 border-gray-200 bg-white -mb-px'
-                      : 'text-gray-500 border-transparent hover:text-gray-700'
-                  }`}
-                >
-                  {t.label} ({t.count})
-                </button>
-              ))}
-            </div>
-
-            <div className="overflow-y-auto p-4">
-              {tab === 'panels' && <PanelCatalog />}
-              {tab === 'inverters' && <InverterCatalog />}
-              {tab === 'batteries' && <BatteryCatalog />}
-            </div>
+            ))}
           </div>
-        </div>
+          {tab === 'panels' && <PanelCatalog />}
+          {tab === 'inverters' && <InverterCatalog />}
+          {tab === 'batteries' && <BatteryCatalog />}
+        </Modal>
       )}
     </>
   )

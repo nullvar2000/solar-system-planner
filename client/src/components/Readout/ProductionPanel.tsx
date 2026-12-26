@@ -22,8 +22,6 @@ export function ProductionPanel() {
 
   return (
     <div>
-      <h2 className="text-sm font-semibold text-gray-500 uppercase mb-3">Production</h2>
-
       <div className="grid grid-cols-2 gap-2 mb-3">
         <div>
           <label className="block text-xs text-gray-500 mb-1">Peak sun hours</label>

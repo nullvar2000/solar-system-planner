@@ -32,8 +32,6 @@ export function LoadProfilePanel() {
 
   return (
     <div>
-      <h2 className="text-sm font-semibold text-gray-500 uppercase mb-3">Load Profile</h2>
-
       {loads.length === 0 ? (
         <p className="text-sm text-gray-400 mb-3">No loads defined</p>
       ) : (

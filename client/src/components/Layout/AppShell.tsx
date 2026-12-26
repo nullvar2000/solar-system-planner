@@ -2,17 +2,15 @@ import { useEffect } from 'react'
 import { SolarCanvas } from '../Canvas/SolarCanvas'
 import { PlacementToolbar } from '../PlacementToolbar'
 import { CatalogManager } from '../CatalogManager'
+import { ToolsMenu } from '../ToolsMenu'
 import { SystemStatus } from '../Inverter/SystemStatus'
-import { BatteryBankPanel } from '../Battery/BatteryBankPanel'
-import { LoadProfilePanel } from '../Battery/LoadProfilePanel'
 import { PropertiesPanel } from '../Readout/PropertiesPanel'
 import { TopologyPanel } from '../Readout/TopologyPanel'
 import { ElectricalReadout } from '../Readout/ElectricalReadout'
 import { WireGaugePanel } from '../Readout/WireGaugePanel'
-import { ProductionPanel } from '../Readout/ProductionPanel'
-import { BomPanel } from '../Readout/BomPanel'
 import { PrintBom } from '../Readout/PrintBom'
 import { ProjectBar } from './ProjectBar'
+import { useCanvasStore } from '../../store/canvas'
 import { usePanelStore } from '../../store/panels'
 import { useInverterStore } from '../../store/inverters'
 import { useBatteryStore } from '../../store/batteries'
@@ -23,6 +21,7 @@ export function AppShell() {
   const { fetchInverters } = useInverterStore()
   const { fetchBatteries } = useBatteryStore()
   const { fetchProjects } = useProjectStore()
+  const selectedConnectionId = useCanvasStore((s) => s.selectedConnectionId)
 
   useEffect(() => {
     fetchPanels()
@@ -38,6 +37,7 @@ export function AppShell() {
         <h1 className="text-base sm:text-lg font-bold shrink-0">Solar System Planner</h1>
         <ProjectBar />
         <CatalogManager />
+        <ToolsMenu />
         <span className="text-xs text-gray-400 shrink-0 hidden md:inline">Complete</span>
       </header>
       <div className="flex flex-1 overflow-hidden">
@@ -49,22 +49,18 @@ export function AppShell() {
         </main>
         <aside className="w-52 lg:w-64 bg-white border-l border-gray-200 overflow-y-auto p-4">
           <PropertiesPanel />
+          {selectedConnectionId && (
+            <>
+              <hr className="border-gray-200 my-4" />
+              <WireGaugePanel />
+            </>
+          )}
           <hr className="border-gray-200 my-4" />
           <TopologyPanel />
           <hr className="border-gray-200 my-4" />
           <ElectricalReadout />
           <hr className="border-gray-200 my-4" />
           <SystemStatus />
-          <hr className="border-gray-200 my-4" />
-          <WireGaugePanel />
-          <hr className="border-gray-200 my-4" />
-          <ProductionPanel />
-          <hr className="border-gray-200 my-4" />
-          <BatteryBankPanel />
-          <hr className="border-gray-200 my-4" />
-          <LoadProfilePanel />
-          <hr className="border-gray-200 my-4" />
-          <BomPanel />
         </aside>
       </div>
       </div>
