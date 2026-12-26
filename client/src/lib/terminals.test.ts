@@ -67,6 +67,17 @@ describe('getTerminals', () => {
     expect(t.find((x) => x.id === 'bat+')?.polarity).toBe('pos')
   })
 
+  it('gives battery-only inverters (0 PV inputs) no PV terminals', () => {
+    const t = getTerminals(device({ id: 'inv1', kind: 'inverter' }), inverter(0))
+    expect(t.map((x) => x.id)).toEqual(['bat+', 'bat-', 'ac'])
+  })
+
+  it('gives charge controllers PV and battery terminal pairs', () => {
+    const t = getTerminals(device({ id: 'cc1', kind: 'charge-controller' }), null)
+    expect(t.map((x) => x.id)).toEqual(['pv+', 'pv-', 'bat+', 'bat-'])
+    expect(t.map((x) => x.polarity)).toEqual(['pos', 'neg', 'pos', 'neg'])
+  })
+
   it('gives breakers polarity-agnostic terminals and busbars two rails', () => {
     expect(getTerminals(device({ id: 'brk', kind: 'breaker' }), null).map((x) => x.polarity)).toEqual([
       'any',
@@ -124,10 +135,11 @@ describe('internalBonds', () => {
     ])
   })
 
-  it('has no bonds for panels, batteries, inverters or busbars', () => {
+  it('has no bonds for panels, batteries, inverters, charge controllers or busbars', () => {
     expect(internalBonds(device({ id: 'p1' }))).toEqual([])
     expect(internalBonds(device({ id: 'bat', kind: 'battery' }))).toEqual([])
     expect(internalBonds(device({ id: 'inv', kind: 'inverter' }))).toEqual([])
+    expect(internalBonds(device({ id: 'cc', kind: 'charge-controller' }))).toEqual([])
     expect(internalBonds(device({ id: 'bus', kind: 'busbar' }))).toEqual([])
   })
 })

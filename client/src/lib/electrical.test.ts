@@ -316,6 +316,15 @@ describe('validatePlacedInverter', () => {
     expect(v.checks.find((c) => c.label === 'Battery bank')).toBeUndefined()
     expect(v.status).toBe('ok')
   })
+
+  it('skips all PV checks for battery-only inverters (0 PV inputs)', () => {
+    const v = validatePlacedInverter(inverter({ max_pv_inputs: 0, battery_voltage: 24 }), new Map(), new Map(), [24])
+    expect(v.checks.find((c) => c.label === 'PV inputs')).toBeUndefined()
+    expect(v.checks.find((c) => c.label === 'Power')).toBeUndefined()
+    expect(v.checks.find((c) => c.label.startsWith('MPPT'))).toBeUndefined()
+    expect(v.checks.find((c) => c.label === 'Battery bank')?.status).toBe('ok')
+    expect(v.status).toBe('ok')
+  })
 })
 
 describe('bankVoltageCheck', () => {

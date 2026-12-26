@@ -236,12 +236,16 @@ export function validatePlacedInverter(
     })
   }
 
-  checks.push(upperLimitCheck('Power', totalW, inverter.max_power_w, 'W'))
-  checks.push({
-    label: 'PV inputs',
-    status: 'ok',
-    detail: `${groupsByInput.size} / ${n} in use`
-  })
+  // Battery-only inverters (no built-in charge controller): max_power_w is
+  // the AC output rating, not a PV limit, so the PV-side checks are skipped.
+  if (n > 0) {
+    checks.push(upperLimitCheck('Power', totalW, inverter.max_power_w, 'W'))
+    checks.push({
+      label: 'PV inputs',
+      status: 'ok',
+      detail: `${groupsByInput.size} / ${n} in use`
+    })
+  }
   const bankCheck = bankVoltageCheck(inverter.battery_voltage, batteryBankVoltages)
   if (bankCheck) checks.push(bankCheck)
 

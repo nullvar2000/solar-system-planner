@@ -43,7 +43,10 @@ export function InverterCatalog() {
                 {inverter.manufacturer} {inverter.model}
               </p>
               <p className="text-xs text-gray-500">
-                {inverter.max_power_w}W &middot; {inverter.mppt_min_v}&ndash;{inverter.mppt_max_v}V MPPT
+                {inverter.max_power_w}W &middot;{' '}
+                {inverter.max_pv_inputs > 0
+                  ? `${inverter.mppt_min_v}–${inverter.mppt_max_v}V MPPT`
+                  : 'battery-only'}
               </p>
             </div>
             <div className="flex gap-1 ml-2">

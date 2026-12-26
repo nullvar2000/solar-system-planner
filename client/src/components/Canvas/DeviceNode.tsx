@@ -151,7 +151,13 @@ export function DeviceNode({ device, panel, inverter, controller, battery }: Pro
             x={0}
             y={h / 2 + 4}
             width={w}
-            text={inverter ? `${inverter.max_pv_inputs} MPPT · ${inverter.max_power_w}W` : ''}
+            text={
+              inverter
+                ? inverter.max_pv_inputs > 0
+                  ? `${inverter.max_pv_inputs} MPPT · ${inverter.max_power_w}W`
+                  : `Battery · ${inverter.max_power_w}W`
+                : ''
+            }
             fontSize={10}
             fontFamily="Arial"
             fill="#d1d5db"

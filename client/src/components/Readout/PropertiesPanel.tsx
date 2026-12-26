@@ -174,15 +174,28 @@ export function PropertiesPanel() {
           </p>
           <table className="w-full text-sm mb-3">
             <tbody>
-              <SpecRow label="MPPT range" value={`${inverter.mppt_min_v}–${inverter.mppt_max_v} V`} />
-              <SpecRow label="Max input" value={`${inverter.max_input_a} A`} />
+              {inverter.max_pv_inputs > 0 && (
+                <>
+                  <SpecRow label="MPPT range" value={`${inverter.mppt_min_v}–${inverter.mppt_max_v} V`} />
+                  <SpecRow label="Max input" value={`${inverter.max_input_a} A`} />
+                </>
+              )}
               <SpecRow label="Max power" value={`${inverter.max_power_w} W`} />
-              <SpecRow label="PV inputs" value={`${inverter.max_pv_inputs}`} />
+              <SpecRow
+                label="PV inputs"
+                value={inverter.max_pv_inputs > 0 ? `${inverter.max_pv_inputs}` : 'none (external CC)'}
+              />
               {inverter.battery_voltage > 0 && (
                 <SpecRow label="Battery" value={`${inverter.battery_voltage} V`} />
               )}
             </tbody>
           </table>
+          {inverter.max_pv_inputs === 0 && (
+            <p className="text-sm text-gray-500 mb-3">
+              Battery-only: no built-in charge controller — wire a charge controller from the PV
+              array to the battery bank.
+            </p>
+          )}
         </>
       )}
       {selected.kind === 'inverter' && !inverter && (
