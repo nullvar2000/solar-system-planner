@@ -287,7 +287,7 @@ export function SolarCanvas() {
       {devices.length === 0 && !activePlacement && !pendingConnection && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
           <p className="text-gray-400 text-sm">
-            Pick a device from the sidebar, then click here to place it
+            Pick a device from the toolbar above, then click here to place it
           </p>
         </div>
       )}
