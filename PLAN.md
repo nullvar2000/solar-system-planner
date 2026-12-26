@@ -6,6 +6,9 @@ save/load → polish) are **complete**. This plan adds full circuit layout on th
 canvas: solar panels → inverters → batteries, with multiple inverters/batteries,
 busbars, combiner boxes, and breakers.
 
+**Status: all four circuit-layout phases (§8) landed** — `feat/device-model` (PR #2),
+`feat/circuit-analysis` (PR #3), `feat/wire-gauge-geometry` (PR #4), `feat/polish-circuits`.
+
 Update the header phase label in `client/src/components/Layout/AppShell.tsx`
 (currently `Complete`) as each phase below lands.
 
