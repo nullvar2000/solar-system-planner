@@ -15,8 +15,8 @@ export function seed() {
   `)
 
   const insertInverter = db.prepare(`
-    INSERT INTO inverters (manufacturer, model, mppt_min_v, mppt_max_v, max_input_a, max_power_w, max_pv_inputs, price)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO inverters (manufacturer, model, mppt_min_v, mppt_max_v, max_input_a, max_power_w, max_pv_inputs, battery_voltage, price)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `)
 
   const insertBattery = db.prepare(`
@@ -30,8 +30,8 @@ export function seed() {
     insertPanel.run('Generic', '300W', 37.0, 8.1, 44.0, 8.6, 300, -0.003, 0.003, 47.2, 41.3, 350)
     insertPanel.run('Generic', '400W', 41.0, 9.75, 49.0, 10.3, 400, -0.003, 0.003, 54.9, 41.3, 425)
 
-    insertInverter.run('Generic', '1.5kW', 20, 100, 25, 1500, 2, 600)
-    insertInverter.run('Generic', '5kW', 100, 450, 30, 5000, 2, 2200)
+    insertInverter.run('Generic', '1.5kW', 20, 100, 25, 1500, 2, 24, 600)
+    insertInverter.run('Generic', '5kW', 100, 450, 30, 5000, 2, 0, 2200)
 
     insertBattery.run('Generic', '100Ah LiFePO4', 'LiFePO4', 12.8, 100, 800)
     insertBattery.run('Generic', '200Ah AGM', 'AGM', 12.0, 200, 350)

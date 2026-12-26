@@ -2,8 +2,10 @@ import { useMemo } from 'react'
 import { useCanvasStore } from '../../store/canvas'
 import { usePanelStore } from '../../store/panels'
 import { useInverterStore } from '../../store/inverters'
-import { findStrings, deviceShortLabel } from '../../lib/topology'
+import { useBatteryStore } from '../../store/batteries'
+import { findStrings, batteriesForInverter, deviceShortLabel } from '../../lib/topology'
 import { panelMap, validatePlacedInverter, COLD_TEMP_C, type CheckStatus } from '../../lib/electrical'
+import { bankElectricals } from '../../lib/battery'
 
 const STATUS_STYLES: Record<CheckStatus, { dot: string; text: string; label: string }> = {
   ok: { dot: 'bg-green-500', text: 'text-green-700', label: 'OK' },
@@ -11,10 +13,14 @@ const STATUS_STYLES: Record<CheckStatus, { dot: string; text: string; label: str
   fail: { dot: 'bg-red-500', text: 'text-red-700', label: 'Limit exceeded' }
 }
 
-export function InverterStatus() {
+const worstStatus = (statuses: CheckStatus[]): CheckStatus =>
+  statuses.includes('fail') ? 'fail' : statuses.includes('warn') ? 'warn' : 'ok'
+
+export function SystemStatus() {
   const { devices, connections, selectDevice } = useCanvasStore()
   const { panels } = usePanelStore()
   const { inverters } = useInverterStore()
+  const { batteries } = useBatteryStore()
 
   const placedInverters = devices.filter((d) => d.kind === 'inverter')
   const groups = useMemo(
@@ -29,20 +35,50 @@ export function InverterStatus() {
   if (placedInverters.length === 0) {
     return (
       <div>
-        <h2 className="text-sm font-semibold text-gray-500 uppercase mb-3">Inverters</h2>
+        <h2 className="text-sm font-semibold text-gray-500 uppercase mb-3">System Status</h2>
         <p className="text-sm text-gray-400">Place an inverter on the canvas to validate MPPT limits</p>
       </div>
     )
   }
 
+  const validations = placedInverters.map((placed) => {
+    const inverter =
+      placed.refId !== null ? inverters.find((i) => i.id === placed.refId) ?? null : null
+    if (!inverter) return { placed, validation: null }
+    const groupsByInput = new Map<number, (typeof groups)[number]>()
+    for (const g of groups) {
+      if (g.destination?.deviceId === placed.id) {
+        groupsByInput.set(g.destination.input, g)
+      }
+    }
+    const bankVoltages = batteriesForInverter(placed.id, devices, connections)
+      .map((bat) => {
+        const model = bat.refId !== null ? batteries.find((b) => b.id === bat.refId) ?? null : null
+        if (!model) return null
+        return bankElectricals(model, bat.batterySeries ?? 1, bat.batteryParallel ?? 1).totalV
+      })
+      .filter((v): v is number => v !== null)
+    return {
+      placed,
+      validation: validatePlacedInverter(inverter, groupsByInput, panelByPlacedId, bankVoltages)
+    }
+  })
+
+  const overall = worstStatus(
+    validations.map((v) => v.validation).filter((v) => v !== null).map((v) => v.status)
+  )
+
   return (
     <div>
-      <h2 className="text-sm font-semibold text-gray-500 uppercase mb-3">Inverters</h2>
+      <div className="flex items-center gap-2 mb-3">
+        <h2 className="text-sm font-semibold text-gray-500 uppercase">System Status</h2>
+        <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${STATUS_STYLES[overall].dot}`} />
+      </div>
       <div className="space-y-3">
-        {placedInverters.map((placed) => {
+        {validations.map(({ placed, validation }) => {
           const inverter =
             placed.refId !== null ? inverters.find((i) => i.id === placed.refId) ?? null : null
-          if (!inverter) {
+          if (!validation || !inverter) {
             return (
               <div key={placed.id} className="bg-gray-50 rounded p-2">
                 <p className="text-sm text-gray-400">
@@ -51,13 +87,6 @@ export function InverterStatus() {
               </div>
             )
           }
-          const groupsByInput = new Map<number, (typeof groups)[number]>()
-          for (const g of groups) {
-            if (g.destination?.deviceId === placed.id) {
-              groupsByInput.set(g.destination.input, g)
-            }
-          }
-          const validation = validatePlacedInverter(inverter, groupsByInput, panelByPlacedId)
           return (
             <div key={placed.id} className="bg-gray-50 rounded p-2">
               <div

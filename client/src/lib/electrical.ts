@@ -87,6 +87,21 @@ export interface InverterValidation {
   checks: MpptCheck[]
 }
 
+// Battery bank nominal voltage vs the inverter's expected DC system voltage.
+// Inverters with battery_voltage = 0 have no storage, so no check applies.
+export function bankVoltageCheck(inverter: Inverter, bankVoltages: number[]): MpptCheck | null {
+  if (inverter.battery_voltage <= 0 || bankVoltages.length === 0) return null
+  const target = inverter.battery_voltage
+  const v = Math.max(...bankVoltages)
+  const deviation = Math.abs(v - target) / target
+  const status: CheckStatus = deviation > 0.1 ? 'fail' : deviation > 0.05 ? 'warn' : 'ok'
+  return {
+    label: 'Battery bank',
+    status,
+    detail: `${v.toFixed(1)}V bank vs ${target}V inverter (±10%)`
+  }
+}
+
 const WARN_MARGIN = 0.9
 
 function upperLimitCheck(label: string, value: number, limit: number, unit: string): MpptCheck {
@@ -192,7 +207,8 @@ export function estimateProduction(
 export function validatePlacedInverter(
   inverter: Inverter,
   groupsByInput: Map<number, GroupInfo>,
-  panels: Map<string, Panel>
+  panels: Map<string, Panel>,
+  batteryBankVoltages: number[] = []
 ): InverterValidation {
   const n = inverter.max_pv_inputs
   const checks: MpptCheck[] = []
@@ -225,6 +241,8 @@ export function validatePlacedInverter(
     status: 'ok',
     detail: `${groupsByInput.size} / ${n} in use`
   })
+  const bankCheck = bankVoltageCheck(inverter, batteryBankVoltages)
+  if (bankCheck) checks.push(bankCheck)
 
   const status: CheckStatus = checks.some((c) => c.status === 'fail')
     ? 'fail'

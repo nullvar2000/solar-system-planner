@@ -16,11 +16,11 @@ export async function inverterRoutes(app: FastifyInstance) {
   app.post('/', async (req) => {
     const body = req.body as any
     const result = db.prepare(`
-      INSERT INTO inverters (manufacturer, model, mppt_min_v, mppt_max_v, max_input_a, max_power_w, max_pv_inputs, price)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO inverters (manufacturer, model, mppt_min_v, mppt_max_v, max_input_a, max_power_w, max_pv_inputs, battery_voltage, price)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       body.manufacturer, body.model, body.mppt_min_v, body.mppt_max_v,
-      body.max_input_a, body.max_power_w, body.max_pv_inputs ?? 1, body.price ?? 0
+      body.max_input_a, body.max_power_w, body.max_pv_inputs ?? 1, body.battery_voltage ?? 0, body.price ?? 0
     )
     return db.prepare('SELECT * FROM inverters WHERE id = ?').get(result.lastInsertRowid)
   })
@@ -30,10 +30,10 @@ export async function inverterRoutes(app: FastifyInstance) {
     const body = req.body as any
     const result = db.prepare(`
       UPDATE inverters SET manufacturer=?, model=?, mppt_min_v=?, mppt_max_v=?,
-      max_input_a=?, max_power_w=?, max_pv_inputs=?, price=? WHERE id=?
+      max_input_a=?, max_power_w=?, max_pv_inputs=?, battery_voltage=?, price=? WHERE id=?
     `).run(
       body.manufacturer, body.model, body.mppt_min_v, body.mppt_max_v,
-      body.max_input_a, body.max_power_w, body.max_pv_inputs ?? 1, body.price ?? 0, id
+      body.max_input_a, body.max_power_w, body.max_pv_inputs ?? 1, body.battery_voltage ?? 0, body.price ?? 0, id
     )
     if (result.changes === 0) return { error: 'Inverter not found' }
     return db.prepare('SELECT * FROM inverters WHERE id = ?').get(id)

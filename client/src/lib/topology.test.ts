@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
+  batteriesForInverter,
   canConnect,
+  findCircuitWarnings,
+  findShorts,
   findStrings,
-  findTopologyWarnings,
   isTerminalWired,
   terminalWireCount
 } from './topology'
 import { panelMap } from './electrical'
-import type { Connection, Panel, PlacedDevice } from '../types'
+import type { Connection, Inverter, Panel, PlacedDevice } from '../types'
 
 let connSeq = 0
 const conn = (
@@ -64,6 +66,18 @@ const combiner = (id: string, inputs = 4): PlacedDevice => ({
   combinerInputs: inputs
 })
 
+const battery = (id: string, refId = 1, series?: number, parallel?: number): PlacedDevice => ({
+  id,
+  kind: 'battery',
+  refId,
+  x: 0,
+  y: 0,
+  width: 110,
+  height: 80,
+  batterySeries: series,
+  batteryParallel: parallel
+})
+
 const catalogPanel = (id: number, over: Partial<Panel> = {}): Panel => ({
   id,
   manufacturer: 'M',
@@ -78,6 +92,20 @@ const catalogPanel = (id: number, over: Partial<Panel> = {}): Panel => ({
   width: 40,
   height: 40,
   price: 200,
+  ...over
+})
+
+const catalogInverter = (id: number, over: Partial<Inverter> = {}): Inverter => ({
+  id,
+  manufacturer: 'M',
+  model: `I${id}`,
+  mppt_min_v: 20,
+  mppt_max_v: 100,
+  max_input_a: 25,
+  max_power_w: 1500,
+  max_pv_inputs: 2,
+  battery_voltage: 0,
+  price: 600,
   ...over
 })
 
@@ -285,40 +313,40 @@ describe('terminal helpers', () => {
   })
 })
 
-describe('findTopologyWarnings', () => {
+describe('findCircuitWarnings', () => {
   const catalog = [catalogPanel(1), catalogPanel(2, { model: 'Q2', vmp: 41 })]
 
   it('warns about open panel terminals', () => {
     const devices = [panel('p1')]
-    const warnings = findTopologyWarnings(devices, [], panelMap(devices, catalog))
+    const warnings = findCircuitWarnings(devices, [], panelMap(devices, catalog))
     expect(warnings.filter((w) => w.includes('open terminal')).length).toBeGreaterThanOrEqual(1)
   })
 
   it('warns about a breaker with a dangling side', () => {
     const devices = [panel('p1'), breaker('brk')]
     const connections = [conn('p1', '-', 'brk', 'in')]
-    const warnings = findTopologyWarnings(devices, connections, panelMap(devices, catalog))
+    const warnings = findCircuitWarnings(devices, connections, panelMap(devices, catalog))
     expect(warnings.some((w) => w.includes('dangling side'))).toBe(true)
   })
 
   it('warns about different panel models in one series string', () => {
     const devices = [panel('p1', 1), panel('p2', 2)]
     const connections = [conn('p1', '-', 'p2', '+')]
-    const warnings = findTopologyWarnings(devices, connections, panelMap(devices, catalog))
+    const warnings = findCircuitWarnings(devices, connections, panelMap(devices, catalog))
     expect(warnings.some((w) => w.includes('different panel models'))).toBe(true)
   })
 
   it('warns about mismatched parallel string voltages', () => {
     const devices = [panel('a1', 1), panel('b1', 2)]
     const connections = [conn('a1', '+', 'b1', '+'), conn('a1', '-', 'b1', '-')]
-    const warnings = findTopologyWarnings(devices, connections, panelMap(devices, catalog))
+    const warnings = findCircuitWarnings(devices, connections, panelMap(devices, catalog))
     expect(warnings.some((w) => w.includes('mismatched voltages'))).toBe(true)
   })
 
   it('warns when a combiner is not connected to an inverter', () => {
     const devices = [panel('p1'), combiner('cb', 2)]
     const connections = [conn('p1', '+', 'cb', 'in0+')]
-    const warnings = findTopologyWarnings(devices, connections, panelMap(devices, catalog))
+    const warnings = findCircuitWarnings(devices, connections, panelMap(devices, catalog))
     expect(warnings.some((w) => w.includes('not connected to an inverter'))).toBe(true)
   })
 
@@ -329,7 +357,125 @@ describe('findTopologyWarnings', () => {
       conn('p2', '-', 'inv1', 'pv0-'),
       conn('p1', '+', 'inv1', 'pv0+')
     ]
-    const warnings = findTopologyWarnings(devices, connections, panelMap(devices, catalog))
+    const warnings = findCircuitWarnings(devices, connections, panelMap(devices, catalog))
     expect(warnings).toEqual([])
+  })
+
+  it('warns about an unconnected battery', () => {
+    const devices = [battery('b1')]
+    const warnings = findCircuitWarnings(devices, [], panelMap(devices, catalog))
+    expect(warnings.some((w) => w.includes('battery is not connected'))).toBe(true)
+  })
+
+  it('does not warn for a wired battery pair', () => {
+    const devices = [battery('b1'), battery('b2')]
+    const connections = [conn('b1', '+', 'b2', '+'), conn('b1', '-', 'b2', '-')]
+    const warnings = findCircuitWarnings(devices, connections, panelMap(devices, catalog))
+    expect(warnings.some((w) => w.includes('battery is not connected'))).toBe(false)
+    expect(warnings.some((w) => w.includes('battery short'))).toBe(false)
+  })
+
+  it('warns about an unconnected inverter PV input', () => {
+    const devices = [panel('p1'), inverter('inv1')]
+    const connections = [conn('p1', '+', 'inv1', 'pv0+'), conn('p1', '-', 'inv1', 'pv0-')]
+    const warnings = findCircuitWarnings(devices, connections, panelMap(devices, catalog), {
+      inverters: [catalogInverter(1, { max_pv_inputs: 2 })]
+    })
+    expect(warnings.filter((w) => w.includes('input not connected'))).toEqual([
+      'INV-1 MPPT 2 input not connected'
+    ])
+  })
+
+  it('warns about a battery short', () => {
+    const devices = [battery('b1'), inverter('inv1')]
+    const connections = [
+      conn('b1', '+', 'inv1', 'bat+'),
+      conn('b1', '-', 'inv1', 'bat-'),
+      conn('b1', '+', 'b1', '-') // illegal wiring, but the graph must catch the short
+    ]
+    const warnings = findCircuitWarnings(devices, connections, panelMap(devices, catalog))
+    expect(warnings.some((w) => w.includes('battery short'))).toBe(true)
+  })
+})
+
+describe('findShorts', () => {
+  it('detects a direct + to − wire', () => {
+    const devices = [battery('b1')]
+    const connections = [conn('b1', '+', 'b1', '-')]
+    expect(findShorts(devices, connections).map((d) => d.id)).toEqual(['b1'])
+  })
+
+  it('detects a short through a shared busbar rail', () => {
+    const devices = [battery('b1'), busbar('bus')]
+    const connections = [
+      conn('b1', '+', 'bus', 'bus+'),
+      conn('b1', '-', 'bus', 'bus+'),
+      conn('b1', '+', 'bus', 'bus-'),
+      conn('b1', '-', 'bus', 'bus-')
+    ]
+    expect(findShorts(devices, connections).map((d) => d.id)).toEqual(['b1'])
+  })
+
+  it('detects a short through a closed breaker across the rails', () => {
+    const devices = [battery('b1'), busbar('bus'), breaker('brk')]
+    const connections = [
+      conn('b1', '+', 'bus', 'bus+'),
+      conn('b1', '-', 'bus', 'bus-'),
+      conn('bus', 'bus+', 'brk', 'in'),
+      conn('brk', 'out', 'bus', 'bus-')
+    ]
+    expect(findShorts(devices, connections).map((d) => d.id)).toEqual(['b1'])
+  })
+
+  it('is not triggered by the charging path through an inverter', () => {
+    const devices = [battery('b1'), inverter('inv1')]
+    const connections = [conn('b1', '+', 'inv1', 'bat+'), conn('b1', '-', 'inv1', 'bat-')]
+    expect(findShorts(devices, connections)).toEqual([])
+  })
+
+  it('is not triggered by parallel batteries', () => {
+    const devices = [battery('b1'), battery('b2')]
+    const connections = [conn('b1', '+', 'b2', '+'), conn('b1', '-', 'b2', '-')]
+    expect(findShorts(devices, connections)).toEqual([])
+  })
+
+  it('is not triggered by series batteries', () => {
+    const devices = [battery('b1'), battery('b2')]
+    const connections = [conn('b1', '-', 'b2', '+')]
+    expect(findShorts(devices, connections)).toEqual([])
+  })
+})
+
+describe('batteriesForInverter', () => {
+  it('finds a battery wired directly to the BAT terminals', () => {
+    const devices = [battery('b1'), inverter('inv1')]
+    const connections = [conn('b1', '+', 'inv1', 'bat+'), conn('b1', '-', 'inv1', 'bat-')]
+    expect(batteriesForInverter('inv1', devices, connections).map((d) => d.id)).toEqual(['b1'])
+  })
+
+  it('finds a battery on the other side of a breaker', () => {
+    const devices = [battery('b1'), breaker('brk'), inverter('inv1')]
+    const connections = [
+      conn('b1', '-', 'brk', 'in'),
+      conn('brk', 'out', 'inv1', 'bat-'),
+      conn('b1', '+', 'inv1', 'bat+')
+    ]
+    expect(batteriesForInverter('inv1', devices, connections).map((d) => d.id)).toEqual(['b1'])
+  })
+
+  it('does not cross into another inverter to borrow its battery', () => {
+    const devices = [battery('b1'), inverter('inv1'), inverter('inv2')]
+    const connections = [
+      conn('b1', '+', 'inv1', 'bat+'),
+      conn('b1', '-', 'inv1', 'bat-'),
+      conn('inv1', 'ac', 'inv2', 'ac')
+    ]
+    expect(batteriesForInverter('inv2', devices, connections)).toEqual([])
+  })
+
+  it('ignores batteries on the PV side', () => {
+    const devices = [battery('b1'), inverter('inv1')]
+    const connections = [conn('b1', '+', 'inv1', 'pv0+')]
+    expect(batteriesForInverter('inv1', devices, connections)).toEqual([])
   })
 })
