@@ -4,6 +4,7 @@ import { useCanvasStore } from '../../store/canvas'
 import { usePanelStore } from '../../store/panels'
 import { useInverterStore } from '../../store/inverters'
 import { useBatteryStore } from '../../store/batteries'
+import { useChargeControllerStore } from '../../store/chargeControllers'
 import { DeviceNode } from './DeviceNode'
 import { ConnectionLine } from './ConnectionLine'
 import {
@@ -39,6 +40,7 @@ export function SolarCanvas() {
   const { panels } = usePanelStore()
   const { inverters } = useInverterStore()
   const { batteries } = useBatteryStore()
+  const { controllers } = useChargeControllerStore()
 
   const containerRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<any>(null)
@@ -273,6 +275,11 @@ export function SolarCanvas() {
               inverter={
                 d.kind === 'inverter' && d.refId !== null
                   ? inverters.find((i) => i.id === d.refId)
+                  : undefined
+              }
+              controller={
+                d.kind === 'charge-controller' && d.refId !== null
+                  ? controllers.find((c) => c.id === d.refId)
                   : undefined
               }
               battery={

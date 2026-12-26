@@ -111,6 +111,16 @@ const catalogInverter = (id: number, over: Partial<Inverter> = {}): Inverter => 
 
 const sortedIds = (ids: string[]) => [...ids].sort()
 
+const controller = (id: string, refId = 1): PlacedDevice => ({
+  id,
+  kind: 'charge-controller',
+  refId,
+  x: 0,
+  y: 0,
+  width: 110,
+  height: 80
+})
+
 describe('findStrings', () => {
   it('returns a single-panel group for a standalone panel', () => {
     const groups = findStrings([panel('p1')], [])
@@ -477,5 +487,95 @@ describe('batteriesForInverter', () => {
     const devices = [battery('b1'), inverter('inv1')]
     const connections = [conn('b1', '+', 'inv1', 'pv0+')]
     expect(batteriesForInverter('inv1', devices, connections)).toEqual([])
+  })
+})
+
+describe('charge controllers', () => {
+  it('a string wired to a controller PV input gets that controller as destination', () => {
+    const devices = [panel('p1'), panel('p2'), controller('cc1')]
+    const connections = [
+      conn('p1', '-', 'p2', '+'),
+      conn('p2', '-', 'cc1', 'pv-'),
+      conn('p1', '+', 'cc1', 'pv+')
+    ]
+    const groups = findStrings(devices, connections)
+    expect(groups).toHaveLength(1)
+    expect(groups[0].seriesCount).toBe(2)
+    expect(groups[0].destination).toEqual({ deviceId: 'cc1', input: 0 })
+  })
+
+  it('resolves a controller destination through a busbar', () => {
+    const devices = [panel('p1'), busbar('bus'), controller('cc1')]
+    const connections = [
+      conn('p1', '+', 'bus', 'bus+'),
+      conn('p1', '-', 'bus', 'bus-'),
+      conn('bus', 'bus+', 'cc1', 'pv+'),
+      conn('bus', 'bus-', 'cc1', 'pv-')
+    ]
+    const groups = findStrings(devices, connections)
+    expect(groups[0].destination).toEqual({ deviceId: 'cc1', input: 0 })
+  })
+
+  it('two groups feeding one controller merge into one array', () => {
+    const devices = [panel('p1'), panel('p2'), controller('cc1')]
+    const connections = [
+      conn('p1', '+', 'cc1', 'pv+'),
+      conn('p1', '-', 'cc1', 'pv-'),
+      conn('p2', '+', 'cc1', 'pv+'),
+      conn('p2', '-', 'cc1', 'pv-')
+    ]
+    const groups = findStrings(devices, connections)
+    expect(groups).toHaveLength(1)
+    expect(groups[0].parallelCount).toBe(2)
+    expect(groups[0].destination).toEqual({ deviceId: 'cc1', input: 0 })
+  })
+
+  it('is a wall: battery and PV sides never connect through it', () => {
+    const devices = [battery('b1'), panel('p1'), controller('cc1')]
+    const connections = [
+      conn('b1', '+', 'cc1', 'bat+'),
+      conn('b1', '-', 'cc1', 'bat-'),
+      conn('p1', '+', 'cc1', 'pv+'),
+      conn('p1', '-', 'cc1', 'pv-')
+    ]
+    expect(findShorts(devices, connections)).toEqual([])
+    const groups = findStrings(devices, connections)
+    expect(groups[0].destination).toEqual({ deviceId: 'cc1', input: 0 })
+  })
+
+  it('warns when a controller input or output is not connected', () => {
+    const devices = [controller('cc1')]
+    const warnings = findCircuitWarnings(devices, [], new Map())
+    expect(warnings).toContain('CC-1 PV input not connected')
+    expect(warnings).toContain('CC-1 battery output not connected')
+
+    const wired = findCircuitWarnings(
+      devices,
+      [conn('cc1', 'pv+', 'p9', '+'), conn('cc1', 'bat+', 'b9', '+')],
+      new Map()
+    )
+    expect(warnings.length).toBe(2)
+    expect(wired).not.toContain('CC-1 PV input not connected')
+    expect(wired).not.toContain('CC-1 battery output not connected')
+  })
+
+  it('warns when a string is wired to the controller battery side', () => {
+    const devices = [panel('p1'), controller('cc1')]
+    const connections = [
+      conn('p1', '+', 'cc1', 'bat+'),
+      conn('p1', '-', 'cc1', 'pv-')
+    ]
+    const warnings = findCircuitWarnings(devices, connections, new Map())
+    expect(warnings.some((w) => w.includes('non-PV terminal') && w.includes('charge controller bat+'))).toBe(true)
+  })
+
+  it('finds batteries connected to a controller battery output', () => {
+    const devices = [battery('b1'), breaker('brk'), controller('cc1')]
+    const connections = [
+      conn('b1', '+', 'cc1', 'bat+'),
+      conn('b1', '-', 'brk', 'in'),
+      conn('brk', 'out', 'cc1', 'bat-')
+    ]
+    expect(batteriesForInverter('cc1', devices, connections).map((d) => d.id)).toEqual(['b1'])
   })
 })

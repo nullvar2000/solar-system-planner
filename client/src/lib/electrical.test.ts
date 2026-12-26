@@ -9,10 +9,11 @@ import {
   deratingFactor,
   estimateProduction,
   panelMap,
+  validatePlacedController,
   validatePlacedInverter
 } from './electrical'
 import type { GroupInfo } from './topology'
-import type { Inverter, Panel, PlacedDevice } from '../types'
+import type { ChargeController, Inverter, Panel, PlacedDevice } from '../types'
 
 const makePanel = (id: number, over: Partial<Panel> = {}): Panel => ({
   id,
@@ -62,6 +63,18 @@ const inverter = (over: Partial<Inverter> = {}): Inverter => ({
   max_pv_inputs: 2,
   battery_voltage: 0,
   price: 600,
+  ...over
+})
+
+const controller = (over: Partial<ChargeController> = {}): ChargeController => ({
+  id: 1,
+  manufacturer: 'M',
+  model: 'CC-60',
+  type: 'mppt',
+  max_pv_v: 150,
+  max_charge_a: 60,
+  battery_v: 0,
+  price: 250,
   ...over
 })
 
@@ -307,14 +320,80 @@ describe('validatePlacedInverter', () => {
 
 describe('bankVoltageCheck', () => {
   it('returns null when no bank is wired', () => {
-    expect(bankVoltageCheck(inverter({ battery_voltage: 48 }), [])).toBeNull()
+    expect(bankVoltageCheck(48, [])).toBeNull()
+  })
+
+  it('returns null for auto-detect targets (0 V)', () => {
+    expect(bankVoltageCheck(0, [48])).toBeNull()
   })
 
   it('is ok within 5%', () => {
-    expect(bankVoltageCheck(inverter({ battery_voltage: 48 }), [48])?.status).toBe('ok')
+    expect(bankVoltageCheck(48, [48])?.status).toBe('ok')
   })
 
   it('uses the largest bank when several are wired', () => {
-    expect(bankVoltageCheck(inverter({ battery_voltage: 48 }), [24, 48])?.status).toBe('ok')
+    expect(bankVoltageCheck(48, [24, 48])?.status).toBe('ok')
+  })
+})
+
+describe('validatePlacedController', () => {
+  it('passes a well-matched string', () => {
+    const panels = new Map<string, Panel>([
+      ['a', makePanel(1)],
+      ['b', makePanel(2)]
+    ])
+    const v = validatePlacedController(controller(), group([['a', 'b']], { deviceId: 'cc1', input: 0 }), panels)
+    expect(v.status).toBe('ok')
+    expect(v.checks.find((c) => c.label === 'PV input')?.status).toBe('ok')
+  })
+
+  it('warns when no string is connected', () => {
+    const v = validatePlacedController(controller(), null, new Map())
+    expect(v.status).toBe('warn')
+    expect(v.checks.find((c) => c.label === 'PV input')?.detail).toBe('no string connected')
+  })
+
+  it('fails when cold Voc exceeds the max PV voltage', () => {
+    // three 44V panels: cold Voc ≈ 145.9 > 100
+    const panels = new Map<string, Panel>([
+      ['a', makePanel(1)],
+      ['b', makePanel(2)],
+      ['c', makePanel(3)]
+    ])
+    const v = validatePlacedController(
+      controller({ max_pv_v: 100 }),
+      group([['a', 'b', 'c']], { deviceId: 'cc1', input: 0 }),
+      panels
+    )
+    expect(v.status).toBe('fail')
+    expect(v.checks.find((c) => c.label === 'Voc (cold -10°C)')?.status).toBe('fail')
+  })
+
+  it('fails when array current exceeds the rated charge current', () => {
+    // three 5.4A strings in parallel: 16.2A > 10A
+    const panels = new Map<string, Panel>([
+      ['a', makePanel(1)],
+      ['b', makePanel(2)],
+      ['c', makePanel(3)]
+    ])
+    const v = validatePlacedController(
+      controller({ max_charge_a: 10 }),
+      group([['a'], ['b'], ['c']], { deviceId: 'cc1', input: 0 }),
+      panels
+    )
+    expect(v.status).toBe('fail')
+    expect(v.checks.find((c) => c.label === 'Charge current')?.status).toBe('fail')
+  })
+
+  it('checks battery bank voltage against a fixed-voltage controller', () => {
+    const v = validatePlacedController(controller({ battery_v: 24 }), null, new Map(), [48])
+    expect(v.checks.find((c) => c.label === 'Battery bank')?.status).toBe('fail')
+    expect(v.status).toBe('fail')
+  })
+
+  it('skips the battery check for auto-detect controllers', () => {
+    const v = validatePlacedController(controller(), null, new Map(), [48])
+    expect(v.checks.find((c) => c.label === 'Battery bank')).toBeUndefined()
+    expect(v.status).toBe('warn') // PV input not connected
   })
 })

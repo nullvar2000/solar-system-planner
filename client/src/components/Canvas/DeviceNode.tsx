@@ -1,6 +1,6 @@
 import { Circle, Group, Line, Rect, Text } from 'react-konva'
 import { useCallback } from 'react'
-import { Battery, Inverter, Panel, PlacedDevice } from '../../types'
+import { Battery, ChargeController, Inverter, Panel, PlacedDevice } from '../../types'
 import { useCanvasStore } from '../../store/canvas'
 import { canConnect } from '../../lib/topology'
 import { deviceSize, getTerminals, POLARITY_COLORS, GRID_PX, TerminalDef } from '../../lib/terminals'
@@ -12,10 +12,11 @@ interface Props {
   device: PlacedDevice
   panel?: Panel
   inverter?: Inverter
+  controller?: ChargeController
   battery?: Battery
 }
 
-export function DeviceNode({ device, panel, inverter, battery }: Props) {
+export function DeviceNode({ device, panel, inverter, controller, battery }: Props) {
   const {
     devices,
     connections,
@@ -154,6 +155,39 @@ export function DeviceNode({ device, panel, inverter, battery }: Props) {
             fontSize={10}
             fontFamily="Arial"
             fill="#d1d5db"
+            align="center"
+          />
+        </>
+      )}
+      {device.kind === 'charge-controller' && (
+        <>
+          <Rect
+            width={w}
+            height={h}
+            fill={isSelected ? '#8b5cf6' : '#6d28d9'}
+            stroke={isSelected ? '#7c3aed' : '#5b21b6'}
+            strokeWidth={isSelected ? 3 : 1}
+            cornerRadius={4}
+            opacity={0.95}
+          />
+          <Text
+            x={0}
+            y={h / 2 - 14}
+            width={w}
+            text={controller ? controller.model : 'Controller'}
+            fontSize={12}
+            fontFamily="Arial"
+            fill="white"
+            align="center"
+          />
+          <Text
+            x={0}
+            y={h / 2 + 4}
+            width={w}
+            text={controller ? `${controller.type.toUpperCase()} · ${controller.max_charge_a}A` : ''}
+            fontSize={10}
+            fontFamily="Arial"
+            fill="#ddd6fe"
             align="center"
           />
         </>

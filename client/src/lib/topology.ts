@@ -8,6 +8,7 @@ export interface TerminalRef {
 
 export type Sink =
   | { kind: 'inverter-input'; deviceId: string; input: number }
+  | { kind: 'controller-pv'; deviceId: string }
   | { kind: 'combiner-slot'; deviceId: string; slot: number }
   | { kind: 'busbar-rail'; deviceId: string; rail: string }
   | { kind: 'device'; deviceId: string; terminal: string }
@@ -104,12 +105,15 @@ function buildGraph(devices: PlacedDevice[], connections: Connection[]): Graph {
 }
 
 const PV_INPUT = /^pv(\d+)[+-]$/
+const CONTROLLER_PV = /^pv[+-]$/
 const COMBINER_IN = /^in(\d+)[+-]$/
 
 function classifySink(device: PlacedDevice, terminal: string): Sink {
   if (device.kind === 'inverter') {
     const m = PV_INPUT.exec(terminal)
     if (m) return { kind: 'inverter-input', deviceId: device.id, input: Number(m[1]) }
+  } else if (device.kind === 'charge-controller') {
+    if (CONTROLLER_PV.test(terminal)) return { kind: 'controller-pv', deviceId: device.id }
   } else if (device.kind === 'combiner') {
     const m = COMBINER_IN.exec(terminal)
     if (m) return { kind: 'combiner-slot', deviceId: device.id, slot: Number(m[1]) }
@@ -202,8 +206,9 @@ function distinctDests(dests: Array<{ deviceId: string; input: number }>) {
 }
 
 // Follow wires from a terminal through breakers, combiner outputs and busbar
-// rails, collecting every inverter PV input reachable.
-function resolveInverterDestinations(
+// rails, collecting every inverter PV input or charge-controller PV input
+// reachable. Controller inputs use input 0 (single PV input pair).
+function resolvePvDestinations(
   start: Term,
   graph: Graph,
   seen: Set<string>,
@@ -222,14 +227,16 @@ function resolveInverterDestinations(
     if (pDevice.kind === 'breaker') {
       // cross the breaker internally, then explore the far side
       const other = graph.bonds.get(tKey(p))
-      if (other) out.push(...resolveInverterDestinations(other, graph, seen, depth + 1))
+      if (other) out.push(...resolvePvDestinations(other, graph, seen, depth + 1))
     } else if (pDevice.kind === 'busbar') {
-      out.push(...resolveInverterDestinations(p, graph, seen, depth + 1))
+      out.push(...resolvePvDestinations(p, graph, seen, depth + 1))
     } else if (pDevice.kind === 'combiner' && (p.terminal === 'out+' || p.terminal === 'out-')) {
-      out.push(...resolveInverterDestinations(p, graph, seen, depth + 1))
+      out.push(...resolvePvDestinations(p, graph, seen, depth + 1))
     } else if (pDevice.kind === 'inverter') {
       const m = PV_INPUT.exec(p.terminal)
       if (m) out.push({ deviceId: p.deviceId, input: Number(m[1]) })
+    } else if (pDevice.kind === 'charge-controller') {
+      if (CONTROLLER_PV.test(p.terminal)) out.push({ deviceId: p.deviceId, input: 0 })
     }
   }
   return out
@@ -241,10 +248,12 @@ function groupDestination(ends: Sink[], graph: Graph): { deviceId: string; input
     let found: Array<{ deviceId: string; input: number }> = []
     if (end.kind === 'inverter-input') {
       found = [{ deviceId: end.deviceId, input: end.input }]
+    } else if (end.kind === 'controller-pv') {
+      found = [{ deviceId: end.deviceId, input: 0 }]
     } else if (end.kind === 'combiner-slot') {
-      found = distinctDests(resolveInverterDestinations({ deviceId: end.deviceId, terminal: 'out+' }, graph, new Set(), 0))
+      found = distinctDests(resolvePvDestinations({ deviceId: end.deviceId, terminal: 'out+' }, graph, new Set(), 0))
     } else if (end.kind === 'busbar-rail') {
-      found = distinctDests(resolveInverterDestinations({ deviceId: end.deviceId, terminal: end.rail }, graph, new Set(), 0))
+      found = distinctDests(resolvePvDestinations({ deviceId: end.deviceId, terminal: end.rail }, graph, new Set(), 0))
     }
     if (found.length === 1) dests.set(destKey(found[0]), found[0])
   }
@@ -400,6 +409,7 @@ export function deviceLabel(device: PlacedDevice, terminal?: string): string {
   const names: Record<PlacedDevice['kind'], string> = {
     panel: 'panel',
     inverter: 'inverter',
+    'charge-controller': 'charge controller',
     battery: 'battery',
     busbar: 'busbar',
     combiner: 'combiner box',
@@ -413,6 +423,7 @@ export function deviceShortLabel(device: PlacedDevice): string {
   const prefix: Record<PlacedDevice['kind'], string> = {
     panel: 'P',
     inverter: 'INV',
+    'charge-controller': 'CC',
     battery: 'BAT',
     busbar: 'BUS',
     combiner: 'CB',
@@ -459,8 +470,10 @@ function batteriesReached(start: Term, graph: Graph): Set<string> {
   return found
 }
 
-// Batteries reachable from an inverter's BAT+/BAT− terminals (via wires and
-// breaker/combiner bonds, without crossing another inverter).
+// Batteries reachable from a device's BAT+/BAT− terminals (via wires and
+// breaker/combiner bonds, without crossing another inverter). Used for both
+// inverters and charge controllers — neither has internal bonds, so their
+// battery side is where the bank search starts.
 export function batteriesForInverter(
   inverterDeviceId: string,
   devices: PlacedDevice[],
@@ -555,6 +568,17 @@ export function findCircuitWarnings(
       if (!isTerminalWired(d.id, `pv${i}+`, connections) && !isTerminalWired(d.id, `pv${i}-`, connections)) {
         warnings.push(`${deviceShortLabel(d)} MPPT ${i + 1} input not connected`)
       }
+    }
+  }
+
+  // Charge controllers with an unconnected PV input or battery output
+  for (const d of devices) {
+    if (d.kind !== 'charge-controller') continue
+    if (!isTerminalWired(d.id, 'pv+', connections) && !isTerminalWired(d.id, 'pv-', connections)) {
+      warnings.push(`${deviceShortLabel(d)} PV input not connected`)
+    }
+    if (!isTerminalWired(d.id, 'bat+', connections) && !isTerminalWired(d.id, 'bat-', connections)) {
+      warnings.push(`${deviceShortLabel(d)} battery output not connected`)
     }
   }
 

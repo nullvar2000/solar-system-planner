@@ -62,6 +62,15 @@ const breaker = (id: string): PlacedDevice => ({
   width: 48,
   height: 64
 })
+const controller = (id: string): PlacedDevice => ({
+  id,
+  kind: 'charge-controller',
+  refId: 1,
+  x: 200,
+  y: 0,
+  width: 110,
+  height: 80
+})
 
 const catalogPanel = (id: number): Panel => ({
   id,
@@ -146,7 +155,14 @@ describe('wireContext', () => {
     const devices = [panel('p1', 0, 0), panel('p2', 100, 0)]
     const connections = [conn('p1', '-', 'p2', '+')]
     const groups = findStrings(devices, connections)
-    const ctx = wireContext(connections[0], devices, groups, panelMap(devices, catalog), new Map())
+    const ctx = wireContext(
+      connections[0],
+      devices,
+      connections,
+      groups,
+      panelMap(devices, catalog),
+      new Map()
+    )
     expect(ctx.kind).toBe('pv')
     expect(ctx.voltageV).toBeCloseTo(74)
     expect(ctx.currentA).toBeCloseTo(5.4)
@@ -163,6 +179,7 @@ describe('wireContext', () => {
     const ctx = wireContext(
       connections[1],
       devices,
+      connections,
       groups,
       panelMap(devices, catalog),
       new Map()
@@ -174,7 +191,14 @@ describe('wireContext', () => {
   it('resolves a battery lead to the bank voltage', () => {
     const devices = [battery('b1', 4), inverter('inv1')]
     const connections = [conn('b1', '+', 'inv1', 'bat+')]
-    const ctx = wireContext(connections[0], devices, [], new Map(), new Map([['b1', catalogBattery(1)]]))
+    const ctx = wireContext(
+      connections[0],
+      devices,
+      connections,
+      [],
+      new Map(),
+      new Map([['b1', catalogBattery(1)]])
+    )
     expect(ctx.kind).toBe('battery')
     expect(ctx.voltageV).toBeCloseTo(51.2)
     expect(ctx.currentA).toBeNull()
@@ -183,8 +207,48 @@ describe('wireContext', () => {
   it('has no context for a wire with no resolved string', () => {
     const devices = [breaker('brk1'), breaker('brk2')]
     const connections = [conn('brk1', 'out', 'brk2', 'in')]
-    const ctx = wireContext(connections[0], devices, [], new Map(), new Map())
+    const ctx = wireContext(connections[0], devices, connections, [], new Map(), new Map())
     expect(ctx.kind).toBeNull()
     expect(ctx.voltageV).toBeNull()
+  })
+
+  it('resolves a wire at a controller PV input via the string destination', () => {
+    const devices = [panel('p1', 0, 0), panel('p2', 100, 0), controller('cc1')]
+    const connections = [
+      conn('p1', '-', 'p2', '+'),
+      conn('p2', '-', 'cc1', 'pv-'),
+      conn('p1', '+', 'cc1', 'pv+')
+    ]
+    const groups = findStrings(devices, connections)
+    const ctx = wireContext(
+      connections[1],
+      devices,
+      connections,
+      groups,
+      panelMap(devices, catalog),
+      new Map()
+    )
+    expect(ctx.kind).toBe('pv')
+    expect(ctx.voltageV).toBeCloseTo(74)
+  })
+
+  it('resolves a wire at a controller battery output to the bank voltage', () => {
+    const devices = [battery('b1', 4), controller('cc1'), breaker('brk1')]
+    const connections = [
+      conn('b1', '+', 'cc1', 'bat+'),
+      conn('cc1', 'bat-', 'brk1', 'in')
+    ]
+    // the controller side of the second wire has no battery endpoint, only the
+    // reachable bank through the controller's other terminal
+    const ctx = wireContext(
+      connections[1],
+      devices,
+      connections,
+      [],
+      new Map(),
+      new Map([['b1', catalogBattery(1)]])
+    )
+    expect(ctx.kind).toBe('battery')
+    expect(ctx.voltageV).toBeCloseTo(51.2)
   })
 })

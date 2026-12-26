@@ -3,22 +3,26 @@ import { Modal } from './Modal'
 import { usePanelStore } from '../store/panels'
 import { useInverterStore } from '../store/inverters'
 import { useBatteryStore } from '../store/batteries'
+import { useChargeControllerStore } from '../store/chargeControllers'
 import { PanelCatalog } from './Panels/PanelCatalog'
 import { InverterCatalog } from './Inverter/InverterCatalog'
+import { ChargeControllerCatalog } from './Controllers/ChargeControllerCatalog'
 import { BatteryCatalog } from './Battery/BatteryCatalog'
 
-type Tab = 'panels' | 'inverters' | 'batteries'
+type Tab = 'panels' | 'inverters' | 'controllers' | 'batteries'
 
 export function CatalogManager() {
   const { panels } = usePanelStore()
   const { inverters } = useInverterStore()
   const { batteries } = useBatteryStore()
+  const { controllers } = useChargeControllerStore()
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('panels')
 
   const tabs: { id: Tab; label: string; count: number }[] = [
     { id: 'panels', label: 'Panels', count: panels.length },
     { id: 'inverters', label: 'Inverters', count: inverters.length },
+    { id: 'controllers', label: 'Controllers', count: controllers.length },
     { id: 'batteries', label: 'Batteries', count: batteries.length }
   ]
 
@@ -50,6 +54,7 @@ export function CatalogManager() {
           </div>
           {tab === 'panels' && <PanelCatalog />}
           {tab === 'inverters' && <InverterCatalog />}
+          {tab === 'controllers' && <ChargeControllerCatalog />}
           {tab === 'batteries' && <BatteryCatalog />}
         </Modal>
       )}

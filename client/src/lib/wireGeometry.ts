@@ -1,5 +1,5 @@
 import { Battery, Connection, Inverter, Panel, PlacedDevice } from '../types'
-import { GroupInfo } from './topology'
+import { GroupInfo, batteriesForInverter } from './topology'
 import { Electricals, computeGroupElectricals } from './electrical'
 import { getTerminalPosition } from './terminals'
 
@@ -104,6 +104,7 @@ export interface WireContext {
 export function wireContext(
   connection: Connection,
   devices: PlacedDevice[],
+  connections: Connection[],
   groups: GroupInfo[],
   panelByPlacedId: Map<string, Panel>,
   batteryByPlacedId: Map<string, Battery>
@@ -113,10 +114,21 @@ export function wireContext(
   const [from, to] = refs
 
   for (const ep of [from, to]) {
-    if (ep.device.kind !== 'battery') continue
-    const model = batteryByPlacedId.get(ep.device.id)
-    const voltageV = model ? model.nominal_v * (ep.device.batterySeries ?? 1) : null
-    return { kind: 'battery', voltageV, currentA: null }
+    if (ep.device.kind === 'battery') {
+      const model = batteryByPlacedId.get(ep.device.id)
+      const voltageV = model ? model.nominal_v * (ep.device.batterySeries ?? 1) : null
+      return { kind: 'battery', voltageV, currentA: null }
+    }
+    if (ep.device.kind === 'charge-controller' && /^bat[+-]$/.test(ep.terminal)) {
+      // Controller battery lead: the bank wired to its BAT terminals.
+      const banks = batteriesForInverter(ep.device.id, devices, connections)
+        .map((b) => {
+          const model = batteryByPlacedId.get(b.id)
+          return model ? model.nominal_v * (b.batterySeries ?? 1) : 0
+        })
+        .filter((v) => v > 0)
+      return { kind: 'battery', voltageV: banks.length ? Math.max(...banks) : null, currentA: null }
+    }
   }
 
   const matched = new Set<GroupInfo>()
@@ -131,6 +143,12 @@ export function wireContext(
           if (g.destination?.deviceId === d.id && g.destination.input === Number(m[1])) {
             matched.add(g)
           }
+        }
+      }
+    } else if (d.kind === 'charge-controller') {
+      if (/^pv[+-]$/.test(ep.terminal)) {
+        for (const g of groups) {
+          if (g.destination?.deviceId === d.id && g.destination.input === 0) matched.add(g)
         }
       }
     } else if (d.kind === 'combiner') {

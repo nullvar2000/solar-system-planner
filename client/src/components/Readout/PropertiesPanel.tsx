@@ -3,6 +3,7 @@ import { useCanvasStore } from '../../store/canvas'
 import { usePanelStore } from '../../store/panels'
 import { useInverterStore } from '../../store/inverters'
 import { useBatteryStore } from '../../store/batteries'
+import { useChargeControllerStore } from '../../store/chargeControllers'
 import { bankElectricals } from '../../lib/battery'
 import { deviceShortLabel } from '../../lib/topology'
 import { PlacedDevice } from '../../types'
@@ -40,6 +41,7 @@ export function PropertiesPanel() {
   const { panels } = usePanelStore()
   const { inverters } = useInverterStore()
   const { batteries } = useBatteryStore()
+  const { controllers } = useChargeControllerStore()
 
   const [lengthDraft, setLengthDraft] = useState('')
 
@@ -120,6 +122,10 @@ export function PropertiesPanel() {
     selected.kind === 'inverter' && selected.refId !== null
       ? inverters.find((i) => i.id === selected.refId)
       : undefined
+  const controller =
+    selected.kind === 'charge-controller' && selected.refId !== null
+      ? controllers.find((c) => c.id === selected.refId)
+      : undefined
   const battery =
     selected.kind === 'battery' && selected.refId !== null
       ? batteries.find((b) => b.id === selected.refId)
@@ -181,6 +187,32 @@ export function PropertiesPanel() {
       )}
       {selected.kind === 'inverter' && !inverter && (
         <p className="text-sm text-gray-400 mb-3">Inverter model not found in catalog</p>
+      )}
+
+      {selected.kind === 'charge-controller' && controller && (
+        <>
+          <p className="text-sm font-semibold text-gray-800 mb-2">
+            {controller.manufacturer} {controller.model}
+          </p>
+          <table className="w-full text-sm mb-3">
+            <tbody>
+              <SpecRow label="Type" value={controller.type.toUpperCase()} />
+              <SpecRow label="Max PV" value={`${controller.max_pv_v} V`} />
+              <SpecRow label="Max charge" value={`${controller.max_charge_a} A`} />
+              <SpecRow
+                label="Battery"
+                value={controller.battery_v > 0 ? `${controller.battery_v} V` : 'auto'}
+              />
+            </tbody>
+          </table>
+          <p className="text-sm text-gray-500 mb-3">
+            PV input (top) feeds the battery output (bottom). The two sides never connect
+            directly.
+          </p>
+        </>
+      )}
+      {selected.kind === 'charge-controller' && !controller && (
+        <p className="text-sm text-gray-400 mb-3">Charge controller model not found in catalog</p>
       )}
 
       {selected.kind === 'battery' && battery && (

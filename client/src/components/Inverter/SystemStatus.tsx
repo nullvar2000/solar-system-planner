@@ -3,8 +3,15 @@ import { useCanvasStore } from '../../store/canvas'
 import { usePanelStore } from '../../store/panels'
 import { useInverterStore } from '../../store/inverters'
 import { useBatteryStore } from '../../store/batteries'
+import { useChargeControllerStore } from '../../store/chargeControllers'
 import { findStrings, batteriesForInverter, deviceShortLabel } from '../../lib/topology'
-import { panelMap, validatePlacedInverter, COLD_TEMP_C, type CheckStatus } from '../../lib/electrical'
+import {
+  panelMap,
+  validatePlacedInverter,
+  validatePlacedController,
+  COLD_TEMP_C,
+  type CheckStatus
+} from '../../lib/electrical'
 import { bankElectricals } from '../../lib/battery'
 
 const STATUS_STYLES: Record<CheckStatus, { dot: string; text: string; label: string }> = {
@@ -21,8 +28,10 @@ export function SystemStatus() {
   const { panels } = usePanelStore()
   const { inverters } = useInverterStore()
   const { batteries } = useBatteryStore()
+  const { controllers } = useChargeControllerStore()
 
   const placedInverters = devices.filter((d) => d.kind === 'inverter')
+  const placedControllers = devices.filter((d) => d.kind === 'charge-controller')
   const groups = useMemo(
     () => findStrings(devices, connections),
     [devices, connections]
@@ -32,7 +41,7 @@ export function SystemStatus() {
     [devices, panels]
   )
 
-  if (placedInverters.length === 0) {
+  if (placedInverters.length === 0 && placedControllers.length === 0) {
     return (
       <div>
         <h2 className="text-sm font-semibold text-gray-500 uppercase mb-3">System Status</h2>
@@ -40,6 +49,15 @@ export function SystemStatus() {
       </div>
     )
   }
+
+  const bankVoltagesFor = (deviceId: string) =>
+    batteriesForInverter(deviceId, devices, connections)
+      .map((bat) => {
+        const model = bat.refId !== null ? batteries.find((b) => b.id === bat.refId) ?? null : null
+        if (!model) return null
+        return bankElectricals(model, bat.batterySeries ?? 1, bat.batteryParallel ?? 1).totalV
+      })
+      .filter((v): v is number => v !== null)
 
   const validations = placedInverters.map((placed) => {
     const inverter =
@@ -51,21 +69,37 @@ export function SystemStatus() {
         groupsByInput.set(g.destination.input, g)
       }
     }
-    const bankVoltages = batteriesForInverter(placed.id, devices, connections)
-      .map((bat) => {
-        const model = bat.refId !== null ? batteries.find((b) => b.id === bat.refId) ?? null : null
-        if (!model) return null
-        return bankElectricals(model, bat.batterySeries ?? 1, bat.batteryParallel ?? 1).totalV
-      })
-      .filter((v): v is number => v !== null)
     return {
       placed,
-      validation: validatePlacedInverter(inverter, groupsByInput, panelByPlacedId, bankVoltages)
+      validation: validatePlacedInverter(
+        inverter,
+        groupsByInput,
+        panelByPlacedId,
+        bankVoltagesFor(placed.id)
+      )
     }
   })
 
+  const controllerValidations = placedControllers.map((placed) => {
+    const controller =
+      placed.refId !== null ? controllers.find((c) => c.id === placed.refId) ?? null : null
+    if (!controller) return { placed, validation: null }
+    const group = groups.find((g) => g.destination?.deviceId === placed.id) ?? null
+    return {
+      placed,
+      validation: validatePlacedController(
+        controller,
+        group,
+        panelByPlacedId,
+        bankVoltagesFor(placed.id)
+      )
+    }
+  })
+
+  const allValidations = [...validations, ...controllerValidations]
+
   const overall = worstStatus(
-    validations.map((v) => v.validation).filter((v) => v !== null).map((v) => v.status)
+    allValidations.map((v) => v.validation).filter((v) => v !== null).map((v) => v.status)
   )
 
   return (
@@ -75,10 +109,16 @@ export function SystemStatus() {
         <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${STATUS_STYLES[overall].dot}`} />
       </div>
       <div className="space-y-3">
-        {validations.map(({ placed, validation }) => {
-          const inverter =
-            placed.refId !== null ? inverters.find((i) => i.id === placed.refId) ?? null : null
-          if (!validation || !inverter) {
+        {allValidations.map(({ placed, validation }) => {
+          const catalogModel =
+            placed.refId !== null
+              ? placed.kind === 'inverter'
+                ? inverters.find((i) => i.id === placed.refId) ?? null
+                : placed.kind === 'charge-controller'
+                  ? controllers.find((c) => c.id === placed.refId) ?? null
+                  : null
+              : null
+          if (!validation || !catalogModel) {
             return (
               <div key={placed.id} className="bg-gray-50 rounded p-2">
                 <p className="text-sm text-gray-400">
@@ -95,7 +135,7 @@ export function SystemStatus() {
               >
                 <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${STATUS_STYLES[validation.status].dot}`} />
                 <p className="text-sm font-semibold text-gray-800 truncate">
-                  {inverter.manufacturer} {inverter.model}
+                  {catalogModel.manufacturer} {catalogModel.model}
                 </p>
                 <span className="text-xs text-gray-400 shrink-0">{deviceShortLabel(placed)}</span>
               </div>

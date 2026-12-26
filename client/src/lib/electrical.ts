@@ -1,4 +1,4 @@
-import { Inverter, Panel, PlacedDevice } from '../types'
+import { ChargeController, Inverter, Panel, PlacedDevice } from '../types'
 import { GroupInfo } from './topology'
 
 export const STC_TEMP_C = 25
@@ -87,11 +87,12 @@ export interface InverterValidation {
   checks: MpptCheck[]
 }
 
-// Battery bank nominal voltage vs the inverter's expected DC system voltage.
-// Inverters with battery_voltage = 0 have no storage, so no check applies.
-export function bankVoltageCheck(inverter: Inverter, bankVoltages: number[]): MpptCheck | null {
-  if (inverter.battery_voltage <= 0 || bankVoltages.length === 0) return null
-  const target = inverter.battery_voltage
+// Battery bank nominal voltage vs an expected DC system voltage (inverter
+// battery_voltage or controller battery_v). A target of 0 means no storage /
+// auto-detect, so no check applies.
+export function bankVoltageCheck(targetV: number, bankVoltages: number[]): MpptCheck | null {
+  if (targetV <= 0 || bankVoltages.length === 0) return null
+  const target = targetV
   const v = Math.max(...bankVoltages)
   const deviation = Math.abs(v - target) / target
   const status: CheckStatus = deviation > 0.1 ? 'fail' : deviation > 0.05 ? 'warn' : 'ok'
@@ -241,8 +242,46 @@ export function validatePlacedInverter(
     status: 'ok',
     detail: `${groupsByInput.size} / ${n} in use`
   })
-  const bankCheck = bankVoltageCheck(inverter, batteryBankVoltages)
+  const bankCheck = bankVoltageCheck(inverter.battery_voltage, batteryBankVoltages)
   if (bankCheck) checks.push(bankCheck)
+
+  const status: CheckStatus = checks.some((c) => c.status === 'fail')
+    ? 'fail'
+    : checks.some((c) => c.status === 'warn')
+      ? 'warn'
+      : 'ok'
+
+  return { status, checks }
+}
+
+// Charge-controller validation: one PV input pair, one battery output pair.
+// Cold Voc must stay under max_pv_v, and the PV array current should fit the
+// rated charge current. Controllers with battery_v = 0 auto-detect the bank.
+export function validatePlacedController(
+  controller: ChargeController,
+  group: GroupInfo | null,
+  panels: Map<string, Panel>,
+  batteryBankVoltages: number[] = []
+): InverterValidation {
+  const checks: MpptCheck[] = []
+
+  if (!group) {
+    checks.push({ label: 'PV input', status: 'warn', detail: 'no string connected' })
+  } else {
+    const e = computeGroupElectricals(group, panels)
+    checks.push({
+      label: 'PV input',
+      status: 'ok',
+      detail: `Voc ${e.vocCold.toFixed(1)}V · Vmp ${e.v.toFixed(1)}V · ${e.a.toFixed(1)}A`
+    })
+    checks.push(upperLimitCheck(`Voc (cold ${COLD_TEMP_C}°C)`, e.vocCold, controller.max_pv_v, 'V'))
+    checks.push(upperLimitCheck('Charge current', e.a, controller.max_charge_a, 'A'))
+  }
+
+  if (controller.battery_v > 0) {
+    const bankCheck = bankVoltageCheck(controller.battery_v, batteryBankVoltages)
+    if (bankCheck) checks.push(bankCheck)
+  }
 
   const status: CheckStatus = checks.some((c) => c.status === 'fail')
     ? 'fail'
