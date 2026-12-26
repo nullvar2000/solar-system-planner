@@ -39,6 +39,7 @@ export function initSchema() {
       max_input_a REAL NOT NULL,
       max_power_w REAL NOT NULL,
       max_pv_inputs INTEGER NOT NULL DEFAULT 1,
+      battery_voltage REAL NOT NULL DEFAULT 0,
       price REAL NOT NULL DEFAULT 0
     );
 

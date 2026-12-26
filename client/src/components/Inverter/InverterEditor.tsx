@@ -15,6 +15,7 @@ const emptyForm = {
   max_input_a: '',
   max_power_w: '',
   max_pv_inputs: '1',
+  battery_voltage: '0',
   price: ''
 }
 
@@ -34,6 +35,7 @@ export function InverterEditor({ inverter, onClose }: Props) {
         max_input_a: String(inverter.max_input_a),
         max_power_w: String(inverter.max_power_w),
         max_pv_inputs: String(inverter.max_pv_inputs),
+        battery_voltage: String(inverter.battery_voltage),
         price: String(inverter.price)
       })
     }
@@ -54,6 +56,7 @@ export function InverterEditor({ inverter, onClose }: Props) {
       max_input_a: parseFloat(form.max_input_a),
       max_power_w: parseFloat(form.max_power_w),
       max_pv_inputs: parseInt(form.max_pv_inputs, 10) || 1,
+      battery_voltage: parseFloat(form.battery_voltage) || 0,
       price: parseFloat(form.price) || 0
     }
 
@@ -136,6 +139,11 @@ export function InverterEditor({ inverter, onClose }: Props) {
               <label className="block text-sm font-medium text-gray-700 mb-1">Price ($)</label>
               <input type="number" step="1" value={form.price} onChange={(e) => set('price', e.target.value)} className="w-full border rounded px-3 py-2 text-sm" />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Battery Voltage (V, 0 = no storage)</label>
+            <input type="number" step="0.1" min="0" value={form.battery_voltage} onChange={(e) => set('battery_voltage', e.target.value)} className="w-full border rounded px-3 py-2 text-sm" />
           </div>
 
           {error && <p className="text-sm text-red-600">{error}</p>}

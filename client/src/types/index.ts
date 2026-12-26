@@ -23,6 +23,7 @@ export interface Inverter {
   max_input_a: number
   max_power_w: number
   max_pv_inputs: number
+  battery_voltage: number
   price: number
 }
 

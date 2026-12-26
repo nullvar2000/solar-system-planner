@@ -172,6 +172,9 @@ export function PropertiesPanel() {
               <SpecRow label="Max input" value={`${inverter.max_input_a} A`} />
               <SpecRow label="Max power" value={`${inverter.max_power_w} W`} />
               <SpecRow label="PV inputs" value={`${inverter.max_pv_inputs}`} />
+              {inverter.battery_voltage > 0 && (
+                <SpecRow label="Battery" value={`${inverter.battery_voltage} V`} />
+              )}
             </tbody>
           </table>
         </>

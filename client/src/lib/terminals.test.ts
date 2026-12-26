@@ -31,6 +31,7 @@ const inverter = (max_pv_inputs = 2): Inverter => ({
   max_input_a: 25,
   max_power_w: 1500,
   max_pv_inputs,
+  battery_voltage: 0,
   price: 600
 })
 
