@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  bankVoltageCheck,
   calculateWireGauge,
   cellTemp,
   computeArrayElectricals,
@@ -59,6 +60,7 @@ const inverter = (over: Partial<Inverter> = {}): Inverter => ({
   max_input_a: 25,
   max_power_w: 1500,
   max_pv_inputs: 2,
+  battery_voltage: 0,
   price: 600,
   ...over
 })
@@ -271,5 +273,48 @@ describe('validatePlacedInverter', () => {
     const v = validatePlacedInverter(inverter(), new Map(), new Map())
     expect(v.status).toBe('ok')
     expect(v.checks.find((c) => c.label === 'PV inputs')?.detail).toBe('0 / 2 in use')
+  })
+
+  it('checks battery bank voltage against the inverter rating', () => {
+    const v = validatePlacedInverter(
+      inverter({ battery_voltage: 48 }),
+      new Map(),
+      new Map(),
+      [51.2]
+    )
+    const bank = v.checks.find((c) => c.label === 'Battery bank')
+    expect(bank?.status).toBe('warn')
+    expect(bank?.detail).toContain('51.2V bank vs 48V inverter')
+  })
+
+  it('fails when the battery bank deviates more than 10%', () => {
+    const v = validatePlacedInverter(
+      inverter({ battery_voltage: 48 }),
+      new Map(),
+      new Map(),
+      [38.4]
+    )
+    expect(v.checks.find((c) => c.label === 'Battery bank')?.status).toBe('fail')
+    expect(v.status).toBe('fail')
+  })
+
+  it('skips the battery check for storage-free inverters', () => {
+    const v = validatePlacedInverter(inverter(), new Map(), new Map(), [51.2])
+    expect(v.checks.find((c) => c.label === 'Battery bank')).toBeUndefined()
+    expect(v.status).toBe('ok')
+  })
+})
+
+describe('bankVoltageCheck', () => {
+  it('returns null when no bank is wired', () => {
+    expect(bankVoltageCheck(inverter({ battery_voltage: 48 }), [])).toBeNull()
+  })
+
+  it('is ok within 5%', () => {
+    expect(bankVoltageCheck(inverter({ battery_voltage: 48 }), [48])?.status).toBe('ok')
+  })
+
+  it('uses the largest bank when several are wired', () => {
+    expect(bankVoltageCheck(inverter({ battery_voltage: 48 }), [24, 48])?.status).toBe('ok')
   })
 })
