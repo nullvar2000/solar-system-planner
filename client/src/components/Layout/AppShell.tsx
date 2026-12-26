@@ -1,10 +1,8 @@
 import { useEffect } from 'react'
 import { SolarCanvas } from '../Canvas/SolarCanvas'
-import { PanelCatalog } from '../Panels/PanelCatalog'
-import { DevicePalette } from '../DevicePalette'
-import { InverterCatalog } from '../Inverter/InverterCatalog'
+import { PlacementToolbar } from '../PlacementToolbar'
+import { CatalogManager } from '../CatalogManager'
 import { SystemStatus } from '../Inverter/SystemStatus'
-import { BatteryCatalog } from '../Battery/BatteryCatalog'
 import { BatteryBankPanel } from '../Battery/BatteryBankPanel'
 import { LoadProfilePanel } from '../Battery/LoadProfilePanel'
 import { PropertiesPanel } from '../Readout/PropertiesPanel'
@@ -39,20 +37,15 @@ export function AppShell() {
       <header className="bg-gray-900 text-white px-4 py-2 flex items-center justify-between gap-3">
         <h1 className="text-base sm:text-lg font-bold shrink-0">Solar System Planner</h1>
         <ProjectBar />
+        <CatalogManager />
         <span className="text-xs text-gray-400 shrink-0 hidden md:inline">Complete</span>
       </header>
       <div className="flex flex-1 overflow-hidden">
-        <aside className="w-60 lg:w-72 bg-white border-r border-gray-200 overflow-y-auto p-4 space-y-6">
-          <DevicePalette />
-          <hr className="border-gray-200" />
-          <PanelCatalog />
-          <hr className="border-gray-200 my-4" />
-          <InverterCatalog />
-          <hr className="border-gray-200 my-4" />
-          <BatteryCatalog />
-        </aside>
-        <main className="flex-1 relative">
-          <SolarCanvas />
+        <main className="flex-1 flex flex-col min-w-0">
+          <PlacementToolbar />
+          <div className="flex-1 relative min-h-0">
+            <SolarCanvas />
+          </div>
         </main>
         <aside className="w-52 lg:w-64 bg-white border-l border-gray-200 overflow-y-auto p-4">
           <PropertiesPanel />

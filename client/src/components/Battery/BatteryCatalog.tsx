@@ -17,7 +17,7 @@ export function BatteryCatalog() {
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-gray-700">Batteries ({batteries.length})</h3>
+        <span className="text-xs text-gray-400">{batteries.length} model{batteries.length === 1 ? '' : 's'}</span>
         <button
           onClick={() => { setEditing(null); setShowEditor(true) }}
           className="text-xs bg-blue-600 text-white px-2 py-1 rounded hover:bg-blue-700"
