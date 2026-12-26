@@ -4,6 +4,12 @@ pnpm workspace monorepo: `server/` (Fastify + better-sqlite3, run via tsx) and `
 
 ## Commands
 
+**No Node/pnpm on the host** — everything runs inside the `solar` distrobox container
+(node 22 + pnpm 11.24.0): `distrobox enter solar -- pnpm dev` etc. Commits must also go
+through the container (`distrobox enter solar -- git commit …`) so the pre-commit hook
+gate runs. The container mounts the home dir; `~/.local/share/pnpm` holds the content
+store. Ports 3001/5173 from inside the container are reachable from the host.
+
 - `pnpm dev` — run server (port 3001) and client (port 5173) in parallel. Also `pnpm dev:server` / `pnpm dev:client`.
 - `pnpm seed` — seeds SQLite (4 panels, 2 inverters, 2 batteries). Not automatic: `server/src/index.ts` never imports `seed.ts`, so a fresh DB has no data until you run this. Skips if the `panels` table is non-empty.
 - `pnpm test` — run vitest in both packages (client pure-logic tests, server route tests via `app.inject()`).
@@ -25,7 +31,7 @@ The standard flow is defined in `WORKFLOW.md`: **plan → branch → write → t
 - Schema has no migration system: `initSchema()` in `server/src/db.ts` uses `CREATE TABLE IF NOT EXISTS`. To change the schema you must edit db.ts **and** reset the DB file, or existing rows won't get new columns.
 - `seed.ts` executes `seed()` at module load (side effect on import).
 - Canvas state (placed panels, wires, inverter/battery assignment, loads) lives only in the Zustand store (`client/src/store/canvas.ts`) — in-memory, lost on refresh. Project save/load serializes it via `ProjectConfig` (`client/src/types/index.ts`) to `/api/projects`; `restoreState` in the canvas store is the only entry point for rehydration and bumps the id counters — keep serialized fields in sync with both.
-- Wiring model: each terminal carries at most one wire, so the wiring graph is always paths/rings. `client/src/lib/topology.ts` walks it; `client/src/lib/electrical.ts` derives V/A/W per string/group/array. Keep both consistent if you change the model.
+- Wiring model: each terminal carries at most one wire, **except busbar rails (`bus+`/`bus-`) which accept unlimited taps**. Polarity rule: AC terminals only pair with AC; any DC↔DC combination is allowed (series = `+`→`−`, parallel = `+`→`+`). The topology graph walks wires *and* internal bonds (breaker `in—out`, combiner `in_i±—out±`): `client/src/lib/topology.ts` finds strings with destinations (`findStrings`), battery shorts (`findShorts`, `batteriesForInverter`), and warnings (`findCircuitWarnings`); `client/src/lib/electrical.ts` derives V/A/W per string/group/array and per-inverter MPPT validation (`validatePlacedInverter`, incl. `battery_voltage` bank check); `client/src/lib/wireGeometry.ts` computes wire length (drawn Bézier ÷ `pxPerFt`, overridable via `Connection.lengthFt`) and the V/A context a wire carries. Keep all of them consistent if you change the model.
 - Server is ESM with top-level await; the Fastify app is built in `server/src/app.ts` (routes registered with prefixes) and `server/src/index.ts` only calls `listen`. Tests import `app.ts`.
 - `server/src/db.ts` honors `SOLAR_DB_PATH` to override the DB location; `server/test/setup.ts` sets it to a temp file before the app is imported (the DB opens at module load).
 - SQLite artifacts are all gitignored (`*.db`, `*.db-wal`, `*.db-shm`) — don't commit anything from `server/data/`.
