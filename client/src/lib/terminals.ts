@@ -6,6 +6,7 @@ export const GRID_PX = 20
 
 export const DEVICE_SIZES: Record<Exclude<DeviceKind, 'panel'>, { width: number; height: number }> = {
   inverter: { width: 140, height: 100 },
+  'charge-controller': { width: 110, height: 80 },
   battery: { width: 110, height: 80 },
   busbar: { width: 220, height: 48 },
   combiner: { width: 0, height: 90 },
@@ -68,6 +69,16 @@ export function getTerminals(device: PlacedDevice, inverter: Inverter | null): T
       )
       return defs
     }
+
+    case 'charge-controller':
+      // PV side on top, battery side on the bottom. No internal bond: the
+      // controller is a wall between the two sides (see topology.ts).
+      return [
+        { id: 'pv+', label: 'PV+', polarity: 'pos', dx: w / 2 - 15, dy: -10 },
+        { id: 'pv-', label: 'PV−', polarity: 'neg', dx: w / 2 + 15, dy: -10 },
+        { id: 'bat+', label: 'BAT+', polarity: 'pos', dx: w / 2 - 15, dy: h + 10 },
+        { id: 'bat-', label: 'BAT−', polarity: 'neg', dx: w / 2 + 15, dy: h + 10 }
+      ]
 
     case 'battery':
       return [

@@ -34,6 +34,13 @@ export const api = {
     update: (id: number, data: any) => request<any>(`/batteries/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
     delete: (id: number) => request<any>(`/batteries/${id}`, { method: 'DELETE' })
   },
+  chargeControllers: {
+    list: () => request<any[]>('/charge-controllers'),
+    get: (id: number) => request<any>(`/charge-controllers/${id}`),
+    create: (data: any) => request<any>('/charge-controllers', { method: 'POST', body: JSON.stringify(data) }),
+    update: (id: number, data: any) => request<any>(`/charge-controllers/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+    delete: (id: number) => request<any>(`/charge-controllers/${id}`, { method: 'DELETE' })
+  },
   projects: {
     list: () => request<any[]>('/projects'),
     get: (id: number) => request<any>(`/projects/${id}`),

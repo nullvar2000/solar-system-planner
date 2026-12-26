@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { computeBom } from './bom'
-import type { Battery, Inverter, Panel, PlacedDevice } from '../types'
+import type { Battery, ChargeController, Inverter, Panel, PlacedDevice } from '../types'
 
 const panel = (id: number, model: string, price: number): Panel => ({
   id,
@@ -109,6 +109,27 @@ const placedBusbar = (id: string): PlacedDevice => ({
   height: 48
 })
 
+const chargeController: ChargeController = {
+  id: 1,
+  manufacturer: 'AmpTech',
+  model: 'MPPT-60',
+  type: 'mppt',
+  max_pv_v: 150,
+  max_charge_a: 60,
+  battery_v: 0,
+  price: 250
+}
+
+const placedController = (id: string, refId: number): PlacedDevice => ({
+  id,
+  kind: 'charge-controller',
+  refId,
+  x: 0,
+  y: 0,
+  width: 110,
+  height: 80
+})
+
 describe('computeBom', () => {
   it('counts placed panels per model and prices the full system', () => {
     const { rows, total } = computeBom(
@@ -167,5 +188,19 @@ describe('computeBom', () => {
     const { rows, total } = computeBom([placedPanel('a', 99)], [], [inverter], [battery])
     expect(rows).toHaveLength(0)
     expect(total).toBe(0)
+  })
+
+  it('counts charge controllers with their type in the label', () => {
+    const { rows, total } = computeBom(
+      [placedController('cc1', 1), placedController('cc2', 1)],
+      [],
+      [],
+      [],
+      [chargeController]
+    )
+    expect(rows).toEqual([
+      { label: 'AmpTech MPPT-60 (MPPT charge controller)', qty: 2, unitPrice: 250 }
+    ])
+    expect(total).toBeCloseTo(500)
   })
 })

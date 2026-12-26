@@ -3,6 +3,7 @@ import { useCanvasStore } from '../../store/canvas'
 import { usePanelStore } from '../../store/panels'
 import { useInverterStore } from '../../store/inverters'
 import { useBatteryStore } from '../../store/batteries'
+import { useChargeControllerStore } from '../../store/chargeControllers'
 import { useProjectStore } from '../../store/projects'
 import { computeBom } from '../../lib/bom'
 
@@ -14,11 +15,12 @@ export function PrintBom() {
   const { panels } = usePanelStore()
   const { inverters } = useInverterStore()
   const { batteries } = useBatteryStore()
+  const { controllers } = useChargeControllerStore()
   const { projectName } = useProjectStore()
 
   const { rows, total } = useMemo(
-    () => computeBom(devices, panels, inverters, batteries),
-    [devices, panels, inverters, batteries]
+    () => computeBom(devices, panels, inverters, batteries, controllers),
+    [devices, panels, inverters, batteries, controllers]
   )
 
   return (

@@ -27,6 +27,17 @@ export interface Inverter {
   price: number
 }
 
+export interface ChargeController {
+  id: number
+  manufacturer: string
+  model: string
+  type: 'mppt' | 'pwm'
+  max_pv_v: number
+  max_charge_a: number
+  battery_v: number
+  price: number
+}
+
 export interface Battery {
   id: number
   manufacturer: string
@@ -40,6 +51,7 @@ export interface Battery {
 export type DeviceKind =
   | 'panel'
   | 'inverter'
+  | 'charge-controller'
   | 'battery'
   | 'busbar'
   | 'combiner'

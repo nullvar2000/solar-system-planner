@@ -43,6 +43,17 @@ export function initSchema() {
       price REAL NOT NULL DEFAULT 0
     );
 
+    CREATE TABLE IF NOT EXISTS charge_controllers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      manufacturer TEXT NOT NULL,
+      model TEXT NOT NULL,
+      type TEXT NOT NULL DEFAULT 'mppt',
+      max_pv_v REAL NOT NULL,
+      max_charge_a REAL NOT NULL,
+      battery_v REAL NOT NULL DEFAULT 0,
+      price REAL NOT NULL DEFAULT 0
+    );
+
     CREATE TABLE IF NOT EXISTS batteries (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       manufacturer TEXT NOT NULL,

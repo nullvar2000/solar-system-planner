@@ -48,7 +48,7 @@ export function WireGaugePanel() {
 
   const autoFt = bezierLengthFt(selected, devices, inverters, pxPerFt)
   const effFt = effectiveLengthFt(selected, devices, inverters, pxPerFt)
-  const context = wireContext(selected, devices, groups, panelByPlacedId, batteryByPlacedId)
+  const context = wireContext(selected, devices, connections, groups, panelByPlacedId, batteryByPlacedId)
   const suggestion =
     effFt !== null && context.voltageV && context.currentA
       ? calculateWireGauge(context.currentA, effFt, context.voltageV)
