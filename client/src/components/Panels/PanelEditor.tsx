@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import { Panel } from '../../types'
 import { usePanelStore } from '../../store/panels'
+import { useManufacturerStore } from '../../store/manufacturers'
+import { MANUFACTURER_DATALIST_ID } from '../ManufacturerOptions'
 
 interface Props {
   panel: Panel | null
@@ -75,6 +77,7 @@ export function PanelEditor({ panel, onClose }: Props) {
       } else {
         await addPanel(data)
       }
+      useManufacturerStore.getState().remember(form.manufacturer)
       onClose()
     } catch (err: any) {
       setError(err.message)
@@ -99,6 +102,7 @@ export function PanelEditor({ panel, onClose }: Props) {
               <label className="block text-sm font-medium text-gray-700 mb-1">Manufacturer</label>
               <input
                 type="text"
+                list={MANUFACTURER_DATALIST_ID}
                 value={form.manufacturer}
                 onChange={(e) => set('manufacturer', e.target.value)}
                 className="w-full border rounded px-3 py-2 text-sm"

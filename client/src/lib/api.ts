@@ -41,6 +41,9 @@ export const api = {
     update: (id: number, data: any) => request<any>(`/charge-controllers/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
     delete: (id: number) => request<any>(`/charge-controllers/${id}`, { method: 'DELETE' })
   },
+  manufacturers: {
+    list: () => request<any[]>('/manufacturers')
+  },
   projects: {
     list: () => request<any[]>('/projects'),
     get: (id: number) => request<any>(`/projects/${id}`),

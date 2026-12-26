@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import { Battery } from '../../types'
 import { useBatteryStore } from '../../store/batteries'
+import { useManufacturerStore } from '../../store/manufacturers'
+import { MANUFACTURER_DATALIST_ID } from '../ManufacturerOptions'
 
 interface Props {
   battery: Battery | null
@@ -59,6 +61,7 @@ export function BatteryEditor({ battery, onClose }: Props) {
       } else {
         await addBattery(data)
       }
+      useManufacturerStore.getState().remember(form.manufacturer)
       onClose()
     } catch (err: any) {
       setError(err.message)
@@ -83,6 +86,7 @@ export function BatteryEditor({ battery, onClose }: Props) {
               <label className="block text-sm font-medium text-gray-700 mb-1">Manufacturer</label>
               <input
                 type="text"
+                list={MANUFACTURER_DATALIST_ID}
                 value={form.manufacturer}
                 onChange={(e) => set('manufacturer', e.target.value)}
                 className="w-full border rounded px-3 py-2 text-sm"
