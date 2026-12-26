@@ -39,6 +39,7 @@ export function seed() {
     if (count('inverters') === 0) {
       insertInverter.run('Generic', '1.5kW', 20, 100, 25, 1500, 2, 24, 600)
       insertInverter.run('Generic', '5kW', 100, 450, 30, 5000, 2, 0, 2200)
+      insertInverter.run('Generic', '2kW AC-coupled', 0, 0, 0, 2000, 0, 24, 700)
     } else {
       console.log('inverters already seeded, skipping.')
     }

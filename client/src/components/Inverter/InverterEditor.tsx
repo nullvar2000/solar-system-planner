@@ -42,20 +42,22 @@ export function InverterEditor({ inverter, onClose }: Props) {
   }, [inverter])
 
   const set = (field: string, value: string) => setForm((f) => ({ ...f, [field]: value }))
+  const hasPv = Math.max(0, parseInt(form.max_pv_inputs, 10) || 0) > 0
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setSaving(true)
     setError('')
 
+    const inputs = Math.max(0, parseInt(form.max_pv_inputs, 10) || 0)
     const data = {
       manufacturer: form.manufacturer,
       model: form.model,
-      mppt_min_v: parseFloat(form.mppt_min_v),
-      mppt_max_v: parseFloat(form.mppt_max_v),
-      max_input_a: parseFloat(form.max_input_a),
+      mppt_min_v: inputs > 0 ? parseFloat(form.mppt_min_v) : 0,
+      mppt_max_v: inputs > 0 ? parseFloat(form.mppt_max_v) : 0,
+      max_input_a: inputs > 0 ? parseFloat(form.max_input_a) : 0,
       max_power_w: parseFloat(form.max_power_w),
-      max_pv_inputs: parseInt(form.max_pv_inputs, 10) || 1,
+      max_pv_inputs: inputs,
       battery_voltage: parseFloat(form.battery_voltage) || 0,
       price: parseFloat(form.price) || 0
     }
@@ -110,30 +112,17 @@ export function InverterEditor({ inverter, onClose }: Props) {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">MPPT Min (V)</label>
-              <input type="number" step="0.1" value={form.mppt_min_v} onChange={(e) => set('mppt_min_v', e.target.value)} className="w-full border rounded px-3 py-2 text-sm" required />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">MPPT Max (V)</label>
-              <input type="number" step="0.1" value={form.mppt_max_v} onChange={(e) => set('mppt_max_v', e.target.value)} className="w-full border rounded px-3 py-2 text-sm" required />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Max Input (A)</label>
-              <input type="number" step="0.1" value={form.max_input_a} onChange={(e) => set('max_input_a', e.target.value)} className="w-full border rounded px-3 py-2 text-sm" required />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Max Power (W)</label>
-              <input type="number" step="1" value={form.max_power_w} onChange={(e) => set('max_power_w', e.target.value)} className="w-full border rounded px-3 py-2 text-sm" required />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">PV Inputs</label>
-              <input type="number" step="1" min="1" value={form.max_pv_inputs} onChange={(e) => set('max_pv_inputs', e.target.value)} className="w-full border rounded px-3 py-2 text-sm" required />
+              <input
+                type="number"
+                step="1"
+                min="0"
+                value={form.max_pv_inputs}
+                onChange={(e) => set('max_pv_inputs', e.target.value)}
+                className="w-full border rounded px-3 py-2 text-sm"
+                required
+              />
+              <p className="mt-1 text-xs text-gray-400">0 = battery-only (external charge controller)</p>
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Price ($)</label>
@@ -141,10 +130,45 @@ export function InverterEditor({ inverter, onClose }: Props) {
             </div>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Battery Voltage (V, 0 = no storage)</label>
-            <input type="number" step="0.1" min="0" value={form.battery_voltage} onChange={(e) => set('battery_voltage', e.target.value)} className="w-full border rounded px-3 py-2 text-sm" />
+          {hasPv && (
+            <>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">MPPT Min (V)</label>
+                  <input type="number" step="0.1" value={form.mppt_min_v} onChange={(e) => set('mppt_min_v', e.target.value)} className="w-full border rounded px-3 py-2 text-sm" required />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">MPPT Max (V)</label>
+                  <input type="number" step="0.1" value={form.mppt_max_v} onChange={(e) => set('mppt_max_v', e.target.value)} className="w-full border rounded px-3 py-2 text-sm" required />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Max Input (A)</label>
+                <input type="number" step="0.1" value={form.max_input_a} onChange={(e) => set('max_input_a', e.target.value)} className="w-full border rounded px-3 py-2 text-sm" required />
+              </div>
+            </>
+          )}
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Max {hasPv ? 'PV' : 'AC'} Power (W)
+              </label>
+              <input type="number" step="1" value={form.max_power_w} onChange={(e) => set('max_power_w', e.target.value)} className="w-full border rounded px-3 py-2 text-sm" required />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Battery Voltage (V, 0 = no storage)</label>
+              <input type="number" step="0.1" min="0" value={form.battery_voltage} onChange={(e) => set('battery_voltage', e.target.value)} className="w-full border rounded px-3 py-2 text-sm" />
+            </div>
           </div>
+
+          {!hasPv && (
+            <div className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              Battery-only inverter: no built-in charge controller. Wire a charge controller from the
+              PV array to the battery bank instead.
+            </div>
+          )}
 
           {error && <p className="text-sm text-red-600">{error}</p>}
 

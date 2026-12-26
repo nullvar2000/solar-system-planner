@@ -41,6 +41,19 @@ describe('inverters API', () => {
     expect(del.json()).toEqual({ success: true })
   })
 
+  it('creates a battery-only inverter with 0 PV inputs', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/inverters',
+      payload: { ...inverterBody, model: 'PM-2kAC', max_pv_inputs: 0, battery_voltage: 24 }
+    })
+    expect(res.statusCode).toBe(200)
+    expect(res.json().max_pv_inputs).toBe(0)
+
+    const del = await app.inject({ method: 'DELETE', url: `/api/inverters/${res.json().id}` })
+    expect(del.json()).toEqual({ success: true })
+  })
+
   it('updates the battery voltage', async () => {
     const res = await app.inject({
       method: 'PUT',
