@@ -183,20 +183,22 @@ export function SolarCanvas() {
   }
 
   // Draw the grid in screen space (not inside the scaled layer) so lines
-  // stay crisp, perfectly parallel, and aligned to whole pixels.
-  const gridPoints = useMemo(() => {
+  // stay crisp, perfectly parallel, and aligned to whole pixels. Each line
+  // must be its own segment array: one Line with all segments concatenated
+  // would connect consecutive segments with diagonal strokes.
+  const gridLines = useMemo(() => {
     const base = GRID_PX * view.scale
     const step = base < 8 ? base * Math.ceil(8 / base) : base
-    const points: number[] = []
+    const lines: number[][] = []
     for (let x = ((view.x % step) + step) % step; x <= size.width; x += step) {
       const px = Math.round(x) + 0.5
-      points.push(px, 0, px, size.height)
+      lines.push([px, 0, px, size.height])
     }
     for (let y = ((view.y % step) + step) % step; y <= size.height; y += step) {
       const py = Math.round(y) + 0.5
-      points.push(0, py, size.width, py)
+      lines.push([0, py, size.width, py])
     }
-    return points
+    return lines
   }, [view, size])
 
   const preview = useMemo(() => {
@@ -233,7 +235,9 @@ export function SolarCanvas() {
         }}
       >
         <Layer listening={false}>
-          {gridPoints.length > 0 && <Line points={gridPoints} stroke="#e7e5e4" strokeWidth={1} />}
+          {gridLines.map((seg, i) => (
+            <Line key={i} points={seg} stroke="#e7e5e4" strokeWidth={1} />
+          ))}
         </Layer>
         <Layer x={view.x} y={view.y} scaleX={view.scale} scaleY={view.scale}>
           {connections.map((c) => (
