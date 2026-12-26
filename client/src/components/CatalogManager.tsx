@@ -1,5 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Modal } from './Modal'
+import { ManufacturerOptions } from './ManufacturerOptions'
+import { useManufacturerStore } from '../store/manufacturers'
 import { usePanelStore } from '../store/panels'
 import { useInverterStore } from '../store/inverters'
 import { useBatteryStore } from '../store/batteries'
@@ -18,6 +20,13 @@ export function CatalogManager() {
   const { controllers } = useChargeControllerStore()
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('panels')
+  const fetchManufacturers = useManufacturerStore((s) => s.fetchManufacturers)
+
+  // Refresh the manufacturer vocabulary each time the catalog opens so editors
+  // see names added elsewhere (and dropped names disappear).
+  useEffect(() => {
+    if (open) void fetchManufacturers()
+  }, [open, fetchManufacturers])
 
   const tabs: { id: Tab; label: string; count: number }[] = [
     { id: 'panels', label: 'Panels', count: panels.length },
@@ -37,6 +46,7 @@ export function CatalogManager() {
 
       {open && (
         <Modal title="Device Catalog" onClose={() => setOpen(false)}>
+          <ManufacturerOptions />
           <div className="flex gap-1 mb-4 border-b">
             {tabs.map((t) => (
               <button
