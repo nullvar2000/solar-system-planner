@@ -1,6 +1,6 @@
 # AGENTS.md
 
-pnpm workspace monorepo: `core/` (shared domain: `@solar/core` — pure TS types + terminals/topology/electrical/wireGeometry/bom/battery logic, consumed as TS source via package exports), `server/` (Fastify + better-sqlite3, run via tsx), and `client/` (Vite + React + TS + Konva/react-konva + Zustand + Tailwind). `PLAN.md` is the 10-phase roadmap; the current phase is shown in the header label in `client/src/components/Layout/AppShell.tsx` — update it when a phase completes.
+pnpm workspace monorepo: `core/` (shared domain: `@solar/core` — pure TS types + terminals/topology/electrical/wireGeometry/bom/battery logic, consumed as TS source via package exports), `server/` (Fastify + better-sqlite3, run via tsx), `client/` (Vite + React + TS + Konva/react-konva + Zustand + Tailwind), and `mcp/` (`@solar/mcp` — MCP server: tools registered transport-agnostically against the REST API; stdio + Streamable-HTTP entry points). `PLAN.md` is the 10-phase roadmap; the current phase is shown in the header label in `client/src/components/Layout/AppShell.tsx` — update it when a phase completes.
 
 ## Commands
 
@@ -11,8 +11,9 @@ gate runs. The container mounts the home dir; `~/.local/share/pnpm` holds the co
 store. Ports 3001/5173 from inside the container are reachable from the host.
 
 - `pnpm dev` — run server (port 3001) and client (port 5173) in parallel. Also `pnpm dev:server` / `pnpm dev:client`.
+- MCP server (`mcp/`): `pnpm --filter @solar/mcp start` (stdio; what OpenCode spawns via `distrobox enter solar`), `start:http` (Streamable HTTP on :3002/mcp + /healthz), `pnpm --filter @solar/mcp smoke` (end-to-end stdio smoke against the live API — needs the dev server up). Tools are catalog.* + projects.* (`mcp/src/tools.ts`); `createMcpServer(api)` is transport-agnostic so Phase D can mount `/mcp` on Fastify.
 - `pnpm seed` — seeds SQLite (4 panels, 2 inverters, 2 batteries). Not automatic: `server/src/index.ts` never imports `seed.ts`, so a fresh DB has no data until you run this. Skips if the `panels` table is non-empty.
-- `pnpm test` — run vitest in all packages (core pure-logic tests, server route tests via `app.inject()`; client has no tests yet — `--passWithNoTests`).
+- `pnpm test` — run vitest in all packages (core pure-logic tests, mcp tool/similarity tests via an in-memory API fake, server route tests via `app.inject()`; client has no tests yet — `--passWithNoTests`).
 - `pnpm setup:hooks` — one-time: point git at `.githooks/` so the pre-commit gate (build + test) runs on every commit.
 - Reset data: delete `server/data/solar.db*` (db, -wal, -shm) then `pnpm seed`.
 - Verify: `pnpm build && pnpm test` — the standard gate (core runs `tsc --noEmit`, client runs `tsc && vite build`, server runs `tsc`; vitest covers `core/src` and server routes). No linter. Core and client tsconfigs enforce `noUnusedLocals`/`noUnusedParameters` — test files in `core/src` are typechecked by the build, keep them clean.
@@ -35,4 +36,5 @@ The standard flow is defined in `WORKFLOW.md`: **plan → branch → write → t
 - Server is ESM with top-level await; the Fastify app is built in `server/src/app.ts` (routes registered with prefixes) and `server/src/index.ts` only calls `listen`. Tests import `app.ts`.
 - Manufacturer is a **Tier-1 controlled vocabulary**, not an entity: `GET /api/manufacturers` (`server/src/routes/manufacturers.ts`) derives `DISTINCT manufacturer` via UNION across the 4 catalog tables (no table, no FK — auto-seeds and self-cleans). `client/src/store/manufacturers.ts` + `<ManufacturerOptions/>` datalist feed autocomplete in all 4 editors; editors `remember()` newly typed names optimistically. If vendor subtotals/metadata are ever wanted, that's when to promote it to a real entity.
 - `server/src/db.ts` honors `SOLAR_DB_PATH` to override the DB location; `server/test/setup.ts` sets it to a temp file before the app is imported (the DB opens at module load).
+- Don't smoke-test the MCP stdio server by piping one JSON-RPC message in and letting stdin close: the SDK transport treats EOF as client disconnect and drops the in-flight response. Real clients (and `scripts/smoke-stdio.ts`) keep stdin open — that works through `distrobox enter` from the host fine.
 - SQLite artifacts are all gitignored (`*.db`, `*.db-wal`, `*.db-shm`) — don't commit anything from `server/data/`.
