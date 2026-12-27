@@ -8,6 +8,7 @@
     "dev:client": "pnpm --filter client dev",
     "dev:server": "pnpm --filter server dev",
     "build": "pnpm -r build",
+    "start": "pnpm --filter server start",
     "seed": "pnpm --filter server seed",
     "test": "pnpm -r test",
     "setup:hooks": "git config core.hooksPath .githooks"
