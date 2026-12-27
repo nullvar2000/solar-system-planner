@@ -7,7 +7,7 @@ import {
 } from './wireGeometry'
 import { findStrings } from './topology'
 import { panelMap } from './electrical'
-import type { Battery, Connection, Panel, PlacedDevice } from '../types'
+import type { Battery, Connection, Panel, PlacedDevice } from './types'
 
 let connSeq = 0
 const conn = (

@@ -1,12 +1,12 @@
 import { useMemo } from 'react'
 import { useCanvasStore } from '../../store/canvas'
 import { usePanelStore } from '../../store/panels'
-import { findStrings, deviceShortLabel } from '../../lib/topology'
+import { findStrings, deviceShortLabel } from '@solar/core'
 import {
   computeArrayElectricals,
   computeGroupElectricals,
   panelMap
-} from '../../lib/electrical'
+} from '@solar/core'
 
 const fmt = (n: number) =>
   n.toLocaleString(undefined, { maximumFractionDigits: 1 })

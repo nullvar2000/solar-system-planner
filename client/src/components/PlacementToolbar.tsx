@@ -4,7 +4,7 @@ import { usePanelStore } from '../store/panels'
 import { useInverterStore } from '../store/inverters'
 import { useBatteryStore } from '../store/batteries'
 import { useChargeControllerStore } from '../store/chargeControllers'
-import { Battery, ChargeController, DeviceKind, Inverter, Panel } from '../types'
+import { Battery, ChargeController, DeviceKind, Inverter, Panel } from '@solar/core'
 
 const modelLabel = (m: Panel | Inverter | Battery | ChargeController) =>
   'pmax' in m

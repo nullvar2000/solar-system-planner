@@ -1,4 +1,4 @@
-import { DeviceKind, Inverter, PlacedDevice } from '../types'
+import { DeviceKind, Inverter, PlacedDevice } from './types'
 
 export const SCALE = 1.5
 

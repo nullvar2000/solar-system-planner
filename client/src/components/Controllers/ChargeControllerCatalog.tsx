@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useChargeControllerStore } from '../../store/chargeControllers'
 import { ChargeControllerEditor } from './ChargeControllerEditor'
-import { ChargeController } from '../../types'
+import { ChargeController } from '@solar/core'
 
 export function ChargeControllerCatalog() {
   const { controllers, loading, deleteController } = useChargeControllerStore()

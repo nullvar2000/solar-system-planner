@@ -14,7 +14,7 @@ import {
   combinerWidth,
   getTerminalPosition,
   terminalPolarity
-} from '../../lib/terminals'
+} from '@solar/core'
 
 const MIN_SCALE = 0.25
 const MAX_SCALE = 4

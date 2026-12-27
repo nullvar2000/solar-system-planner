@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { api } from '../lib/api'
-import { Inverter } from '../types'
+import { Inverter } from '@solar/core'
 
 interface InverterStore {
   inverters: Inverter[]

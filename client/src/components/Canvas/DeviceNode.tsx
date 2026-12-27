@@ -1,9 +1,9 @@
 import { Circle, Group, Line, Rect, Text } from 'react-konva'
 import { useCallback } from 'react'
-import { Battery, ChargeController, Inverter, Panel, PlacedDevice } from '../../types'
+import { Battery, ChargeController, Inverter, Panel, PlacedDevice } from '@solar/core'
 import { useCanvasStore } from '../../store/canvas'
-import { canConnect } from '../../lib/topology'
-import { deviceSize, getTerminals, POLARITY_COLORS, GRID_PX, TerminalDef } from '../../lib/terminals'
+import { canConnect } from '@solar/core'
+import { deviceSize, getTerminals, POLARITY_COLORS, GRID_PX, TerminalDef } from '@solar/core'
 
 const TERMINAL_RADIUS = 6
 const HANDLE_SIZE = 10

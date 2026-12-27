@@ -1,4 +1,4 @@
-import { Battery } from '../types'
+import { Battery } from './types'
 
 export const DEPTH_OF_DISCHARGE: Record<string, number> = {
   LiFePO4: 0.8,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { bankElectricals, dodFor } from './battery'
-import type { Battery } from '../types'
+import type { Battery } from './types'
 
 const makeBattery = (chemistry: string, over: Partial<Battery> = {}): Battery => ({
   id: 1,

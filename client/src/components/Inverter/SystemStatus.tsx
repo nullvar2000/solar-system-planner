@@ -4,15 +4,15 @@ import { usePanelStore } from '../../store/panels'
 import { useInverterStore } from '../../store/inverters'
 import { useBatteryStore } from '../../store/batteries'
 import { useChargeControllerStore } from '../../store/chargeControllers'
-import { findStrings, batteriesForInverter, deviceShortLabel } from '../../lib/topology'
+import { findStrings, batteriesForInverter, deviceShortLabel } from '@solar/core'
 import {
   panelMap,
   validatePlacedInverter,
   validatePlacedController,
   COLD_TEMP_C,
   type CheckStatus
-} from '../../lib/electrical'
-import { bankElectricals } from '../../lib/battery'
+} from '@solar/core'
+import { bankElectricals } from '@solar/core'
 
 const STATUS_STYLES: Record<CheckStatus, { dot: string; text: string; label: string }> = {
   ok: { dot: 'bg-green-500', text: 'text-green-700', label: 'OK' },

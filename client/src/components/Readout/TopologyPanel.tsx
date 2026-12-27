@@ -2,8 +2,8 @@ import { useMemo } from 'react'
 import { useCanvasStore } from '../../store/canvas'
 import { usePanelStore } from '../../store/panels'
 import { useInverterStore } from '../../store/inverters'
-import { findStrings, findCircuitWarnings, deviceShortLabel } from '../../lib/topology'
-import { panelMap } from '../../lib/electrical'
+import { findStrings, findCircuitWarnings, deviceShortLabel } from '@solar/core'
+import { panelMap } from '@solar/core'
 
 export function TopologyPanel() {
   const { devices, connections } = useCanvasStore()

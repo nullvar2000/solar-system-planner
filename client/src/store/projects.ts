@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { api } from '../lib/api'
-import { ProjectConfig } from '../types'
+import { ProjectConfig } from '@solar/core'
 
 export interface ProjectMeta {
   id: number

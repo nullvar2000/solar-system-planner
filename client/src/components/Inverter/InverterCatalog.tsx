@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useInverterStore } from '../../store/inverters'
 import { InverterEditor } from './InverterEditor'
-import { Inverter } from '../../types'
+import { Inverter } from '@solar/core'
 
 export function InverterCatalog() {
   const { inverters, loading, deleteInverter } = useInverterStore()

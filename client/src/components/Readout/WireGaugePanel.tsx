@@ -3,15 +3,15 @@ import { useCanvasStore } from '../../store/canvas'
 import { usePanelStore } from '../../store/panels'
 import { useInverterStore } from '../../store/inverters'
 import { useBatteryStore } from '../../store/batteries'
-import { findStrings, deviceShortLabel } from '../../lib/topology'
-import { panelMap, calculateWireGauge } from '../../lib/electrical'
+import { findStrings, deviceShortLabel } from '@solar/core'
+import { panelMap, calculateWireGauge } from '@solar/core'
 import {
   bezierLengthFt,
   effectiveLengthFt,
   hasManualLength,
   wireContext
-} from '../../lib/wireGeometry'
-import type { Battery } from '../../types'
+} from '@solar/core'
+import type { Battery } from '@solar/core'
 
 // Contextual: shown only while a wire is selected. The arbitrary-input
 // calculator lives under Tools → Wire Gauge Calculator.

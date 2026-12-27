@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useCanvasStore } from '../../store/canvas'
 import { useBatteryStore } from '../../store/batteries'
-import { bankElectricals } from '../../lib/battery'
+import { bankElectricals } from '@solar/core'
 
 const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 1 })
 

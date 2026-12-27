@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Panel } from '../../types'
+import { Panel } from '@solar/core'
 import { usePanelStore } from '../../store/panels'
 import { useManufacturerStore } from '../../store/manufacturers'
 import { MANUFACTURER_DATALIST_ID } from '../ManufacturerOptions'

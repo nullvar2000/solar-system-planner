@@ -4,7 +4,7 @@ import { usePanelStore } from '../../store/panels'
 import { useInverterStore } from '../../store/inverters'
 import { useBatteryStore } from '../../store/batteries'
 import { useChargeControllerStore } from '../../store/chargeControllers'
-import { computeBom } from '../../lib/bom'
+import { computeBom } from '@solar/core'
 
 const money = (n: number) =>
   n.toLocaleString(undefined, { style: 'currency', currency: 'USD' })

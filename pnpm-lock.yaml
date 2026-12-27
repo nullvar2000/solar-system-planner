@@ -10,6 +10,9 @@ importers:
 
   client:
     dependencies:
+      '@solar/core':
+        specifier: workspace:*
+        version: link:../core
       konva:
         specifier: ^9.3.6
         version: 9.3.22
@@ -50,6 +53,15 @@ importers:
       vite:
         specifier: ^5.3.4
         version: 5.4.21(@types/node@22.20.1)(lightningcss@1.33.0)
+      vitest:
+        specifier: ^3.2.7
+        version: 3.2.7(@types/node@22.20.1)(lightningcss@1.33.0)
+
+  core:
+    devDependencies:
+      typescript:
+        specifier: ^5.5.3
+        version: 5.9.3
       vitest:
         specifier: ^3.2.7
         version: 3.2.7(@types/node@22.20.1)(lightningcss@1.33.0)

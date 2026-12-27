@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { api } from '../lib/api'
-import { Panel } from '../types'
+import { Panel } from '@solar/core'
 
 interface PanelStore {
   panels: Panel[]

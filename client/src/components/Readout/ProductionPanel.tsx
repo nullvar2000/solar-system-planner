@@ -1,7 +1,7 @@
 import { useState, useMemo } from 'react'
 import { useCanvasStore } from '../../store/canvas'
 import { usePanelStore } from '../../store/panels'
-import { estimateProduction } from '../../lib/electrical'
+import { estimateProduction } from '@solar/core'
 
 const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 1 })
 

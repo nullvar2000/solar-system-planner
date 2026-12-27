@@ -9,7 +9,7 @@ import {
   terminalWireCount
 } from './topology'
 import { panelMap } from './electrical'
-import type { Connection, Inverter, Panel, PlacedDevice } from '../types'
+import type { Connection, Inverter, Panel, PlacedDevice } from './types'
 
 let connSeq = 0
 const conn = (
