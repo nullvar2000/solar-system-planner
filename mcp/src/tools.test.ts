@@ -14,7 +14,13 @@ class FakeApi implements ApiClient {
     '/charge-controllers': [],
     '/projects': []
   }
-  private nextId = 1
+  private nextId = 100
+
+  constructor(seed: Partial<Record<string, Row[]>> = {}) {
+    for (const [path, rows] of Object.entries(seed)) {
+      if (rows) this.stores[path]?.push(...rows)
+    }
+  }
 
   private static unwrap<T>(data: T): T {
     if (data && typeof data === 'object' && !Array.isArray(data) && 'error' in data) {
@@ -40,13 +46,26 @@ class FakeApi implements ApiClient {
     const [base, id] = this.split(path)
     const store = this.stores[base]
     if (method === 'POST') {
-      const row = { id: this.nextId++, ...(body as Row) }
+      const b = body as Row
+      const row =
+        base === '/projects'
+          ? { id: this.nextId++, name: b.name, config_json: JSON.stringify(b.config), updated_at: `rev-${this.nextId}` }
+          : { id: this.nextId++, ...b }
       store.push(row)
       return FakeApi.unwrap(row as T)
     }
     const idx = store.findIndex((r) => r.id === Number(id))
     if (idx < 0) return FakeApi.unwrap({ error: 'Not found' } as T)
     if (method === 'PUT') {
+      const b = body as Row
+      if (base === '/projects') {
+        const expected = (b as { expected_updated_at?: string }).expected_updated_at
+        if (expected !== undefined && store[idx].updated_at !== expected) {
+          return FakeApi.unwrap({ error: 'Project changed since it was read — reload before writing' } as T)
+        }
+        store[idx] = { ...store[idx], name: b.name, config_json: JSON.stringify(b.config), updated_at: `rev-${this.nextId++}` }
+        return FakeApi.unwrap(store[idx] as T)
+      }
       store[idx] = { id: Number(id), ...(body as Row) }
       return FakeApi.unwrap(store[idx] as T)
     }
@@ -101,29 +120,35 @@ describe('solar mcp catalog tools', () => {
       'catalog.manufacturers',
       'projects.list',
       'projects.get',
-      'projects.create'
+      'projects.create',
+      'projects.place',
+      'projects.wire',
+      'projects.string',
+      'projects.unwire',
+      'projects.remove',
+      'projects.validate'
     ])
   })
 
   it('adds, reads, updates and deletes a panel', async () => {
     const client = await connectedClient(new FakeApi())
     const added = await call(client, 'catalog.add', { kind: 'panel', specs: panelSpecs })
-    expect(added.data.id).toBe(1)
+    expect(added.data.id).toBeGreaterThanOrEqual(100)
 
     const list = await call(client, 'catalog.list', { kind: 'panel' })
     expect(list.data).toHaveLength(1)
 
-    const got = await call(client, 'catalog.get', { kind: 'panel', id: 1 })
+    const got = await call(client, 'catalog.get', { kind: 'panel', id: added.data.id })
     expect(got.data.model).toBe('SPS 100')
 
     const upd = await call(client, 'catalog.update', {
       kind: 'panel',
-      id: 1,
+      id: added.data.id,
       specs: { ...panelSpecs, price: 95 }
     })
     expect(upd.data.price).toBe(95)
 
-    const del = await call(client, 'catalog.delete', { kind: 'panel', id: 1 })
+    const del = await call(client, 'catalog.delete', { kind: 'panel', id: added.data.id })
     expect(del.data).toEqual({ success: true })
     const after = await call(client, 'catalog.list', { kind: 'panel' })
     expect(after.data).toHaveLength(0)
@@ -180,5 +205,153 @@ describe('solar mcp catalog tools', () => {
       loads: [],
       pxPerFt: 10
     })
+  })
+})
+
+describe('solar mcp design tools', () => {
+  const seeded = () =>
+    new FakeApi({
+      '/panels': [
+        {
+          id: 1,
+          manufacturer: 'Seraphim Solar',
+          model: 'SRP-450',
+          vmp: 29.81,
+          imp: 15.1,
+          voc: 35.78,
+          isc: 15.9,
+          pmax: 450,
+          temp_coeff_v: -0.0025,
+          temp_coeff_i: 0.00046,
+          width: 69.37,
+          height: 44.65,
+          price: 162
+        }
+      ],
+      '/inverters': [
+        {
+          id: 2,
+          manufacturer: 'Generic',
+          model: '5kW',
+          mppt_min_v: 100,
+          mppt_max_v: 450,
+          max_input_a: 25,
+          max_power_w: 5000,
+          max_pv_inputs: 2,
+          battery_voltage: 0,
+          price: 2200
+        }
+      ]
+    })
+
+  async function demoProject(client: Client): Promise<{ pid: number; invDev: string }> {
+    const proj = await call(client, 'projects.create', { name: 'demo' })
+    const place = await call(client, 'projects.place', { projectId: proj.data.id, kind: 'inverter', refId: 2 })
+    if (place.isError) throw new Error(place.text)
+    return { pid: proj.data.id, invDev: place.data.placed.id }
+  }
+
+  it('places devices with dev-N ids, catalog sizing and auto-layout', async () => {
+    const client = await connectedClient(seeded())
+    const { pid } = await demoProject(client)
+    const panel = await call(client, 'projects.place', { projectId: pid, kind: 'panel', refId: 1 })
+    expect(panel.data.placed.id).toBe('dev-2')
+    // catalog inches x SCALE (1.5)
+    expect(Math.round(panel.data.placed.width)).toBe(104)
+    expect(panel.data.placed.x).toBeGreaterThan(0)
+
+    const bad = await call(client, 'projects.place', { projectId: pid, kind: 'inverter', refId: 999 })
+    expect(bad.isError).toBe(true)
+    expect(bad.text).toContain('not a known inverter catalog id')
+  })
+
+  it('wires six panels into MPPT 1 and validates green', async () => {
+    const client = await connectedClient(seeded())
+    const { pid, invDev } = await demoProject(client)
+
+    const strung = await call(client, 'projects.string', {
+      projectId: pid,
+      destinationDeviceId: invDev,
+      fromCatalog: { refId: 1, count: 6 }
+    })
+    expect(strung.isError).toBe(false)
+    expect(strung.data.placed).toHaveLength(6)
+    expect(strung.data.connected).toHaveLength(7) // 5 series legs + 2 string ends
+
+    const s = strung.data.summary
+    expect(s.strings).toEqual([
+      { group: 'Group 1', panels: 6, series: 6, parallel: 1, destination: 'INV-1 · MPPT 1' }
+    ])
+    expect(s.shorts).toEqual([])
+
+    const val = await call(client, 'projects.validate', { projectId: pid })
+    const invCheck = val.data.validations.find((v: { device: string }) => v.device === 'INV-1')
+    expect(invCheck.status).toBe('ok')
+    const detail = invCheck.checks.find((c: { label: string }) => c.label === 'MPPT 1').detail
+    // Voc 35.78 x 1.0875 (cold -10C at -0.25%/C) x 6 = 233.5; Vmp 178.9; 15.1A
+    expect(detail).toContain('Voc 233.5V')
+    expect(detail).toContain('Vmp 178.9V')
+    // the idle second MPPT should be flagged
+    expect(s.warnings.some((w: string) => w.includes('MPPT 2'))).toBe(true)
+  })
+
+  it('is atomic: a failed string leaves the project untouched', async () => {
+    const client = await connectedClient(seeded())
+    const { pid, invDev } = await demoProject(client)
+    await call(client, 'projects.string', { projectId: pid, destinationDeviceId: invDev, fromCatalog: { refId: 1, count: 3 } })
+
+    const dup = await call(client, 'projects.string', {
+      projectId: pid,
+      destinationDeviceId: invDev,
+      input: 0, // already occupied
+      fromCatalog: { refId: 1, count: 2 }
+    })
+    expect(dup.isError).toBe(true)
+
+    const after = await call(client, 'projects.get', { id: pid })
+    expect(after.data.config.devices).toHaveLength(4) // inverter + 3 panels, no new ones
+    expect(after.data.config.connections).toHaveLength(4)
+  })
+
+  it('enforces polarity rules on wires', async () => {
+    const client = await connectedClient(seeded())
+    const { pid, invDev } = await demoProject(client)
+    const p1 = await call(client, 'projects.place', { projectId: pid, kind: 'panel', refId: 1 })
+    const res = await call(client, 'projects.wire', {
+      projectId: pid,
+      from: { deviceId: p1.data.placed.id, terminal: '+' },
+      to: { deviceId: invDev, terminal: 'ac' }
+    })
+    expect(res.isError).toBe(true)
+    expect(res.text).toContain('polarity rule violated')
+  })
+
+  it('rejects terminals that do not exist and lists valid ones', async () => {
+    const client = await connectedClient(seeded())
+    const { pid } = await demoProject(client)
+    const res = await call(client, 'projects.wire', {
+      projectId: pid,
+      from: { deviceId: 'dev-1', terminal: 'pv5+' },
+      to: { deviceId: 'dev-1', terminal: 'pv0-' }
+    })
+    expect(res.isError).toBe(true)
+    expect(res.text).toContain('has no terminal "pv5+"')
+    expect(res.text).toContain('pv1-')
+  })
+
+  it('unwire and remove keep the document consistent', async () => {
+    const client = await connectedClient(seeded())
+    const { pid, invDev } = await demoProject(client)
+    const strung = await call(client, 'projects.string', {
+      projectId: pid,
+      destinationDeviceId: invDev,
+      panelIds: undefined,
+      fromCatalog: { refId: 1, count: 3 }
+    })
+    const removed = await call(client, 'projects.remove', { projectId: pid, deviceId: strung.data.placed[1] })
+    expect(removed.data.removedWires).toHaveLength(2) // the middle panel had two legs
+    const val = await call(client, 'projects.validate', { projectId: pid })
+    // the remaining panels still share MPPT 1, so the topology sees one 2-panel group
+    expect(val.data.strings.map((s: { panels: number }) => s.panels)).toEqual([2])
   })
 })

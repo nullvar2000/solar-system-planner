@@ -13,13 +13,13 @@ export function httpApiClient(base: string): ApiClient {
       headers: { 'Content-Type': 'application/json' },
       ...init
     })
-    if (!res.ok) throw new Error(`API ${res.status}: ${await res.text()}`)
-    const data = (await res.json()) as T
-    // The server answers "not found" with a 200 + { error } body.
+    const data = (await res.json().catch(() => null)) as T | null
+    // Prefer the API's { error } body (used on 200s and the 409 conflict).
     if (data && typeof data === 'object' && !Array.isArray(data) && 'error' in data) {
       throw new Error(String((data as { error: unknown }).error))
     }
-    return data
+    if (!res.ok) throw new Error(`API ${res.status}: ${await res.text().catch(() => '')}`)
+    return data as T
   }
 
   return {

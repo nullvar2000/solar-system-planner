@@ -57,8 +57,24 @@ const removed = await call('catalog.delete', { kind: 'panel', id: created.id })
 console.log('deleted:', JSON.stringify(removed))
 
 const project = await call('projects.create', { name: 'smoke-delete-me' })
+const panelsAll = await call('catalog.list', { kind: 'panel' })
+const invertersAll = await call('catalog.list', { kind: 'inverter' })
+const panel = panelsAll.find((p: { model: string }) => p.model === 'SRP-450-BTE-BG') ?? panelsAll[0]
+const inv =
+  invertersAll.find((i: { max_pv_inputs: number; mppt_max_v: number }) => i.max_pv_inputs > 0 && i.mppt_max_v >= 250) ??
+  invertersAll[0]
+const placed = await call('projects.place', { projectId: project.id, kind: 'inverter', refId: inv.id })
+const strung = await call('projects.string', {
+  projectId: project.id,
+  destinationDeviceId: placed.placed.id,
+  fromCatalog: { refId: panel.id, count: 6 }
+})
+console.log(`string: ${strung.placed.length} x ${panel.manufacturer} ${panel.model} -> ${inv.manufacturer} ${inv.model}`)
+const report = await call('projects.validate', { projectId: project.id })
+console.log('groups:', JSON.stringify(report.strings))
+console.log('warnings:', report.warnings.length ? report.warnings : 'none')
 const read = await call('projects.get', { id: project.id })
-console.log('project config:', JSON.stringify(read.config))
+console.log('config devices/conns:', read.config.devices.length, read.config.connections.length)
 await fetch(`${process.env.SOLAR_API_BASE ?? 'http://localhost:3001/api'}/projects/${project.id}`, { method: 'DELETE' })
 
 await client.close()
