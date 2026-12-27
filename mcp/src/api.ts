@@ -8,9 +8,15 @@ export interface ApiClient {
 }
 
 export function httpApiClient(base: string): ApiClient {
+  // Bearer auth (SOLAR_AUTH_TOKEN) is opt-in: unset means the API is open, as
+  // in local dev. Deployments set it on both this client and the server.
+  const token = process.env.SOLAR_AUTH_TOKEN
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (token) headers.Authorization = `Bearer ${token}`
+
   async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const res = await fetch(`${base}${path}`, {
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       ...init
     })
     const data = (await res.json().catch(() => null)) as T | null

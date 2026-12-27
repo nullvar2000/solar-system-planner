@@ -1,0 +1,16 @@
+.git
+.githooks
+.github
+node_modules
+**/node_modules
+**/dist
+client/dist
+server/data
+*.db
+*.db-wal
+*.db-shm
+deploy
+PLAN.md
+WORKFLOW.md
+AGENTS.md
+README.md

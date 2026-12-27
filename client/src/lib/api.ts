@@ -1,9 +1,20 @@
-const BASE_URL = 'http://localhost:3001/api'
+// Dev talks to the local server; a built SPA served by the deployed image
+// defaults to same-origin /api. VITE_API_BASE overrides the origin, and
+// VITE_API_TOKEN embeds a bearer token when the deployment enables auth
+// (homelab tradeoff: the token ships inside the bundle).
+const BASE_URL =
+  (import.meta.env.VITE_API_BASE as string | undefined) ??
+  (import.meta.env.PROD ? '/api' : 'http://localhost:3001/api')
+const AUTH_TOKEN = import.meta.env.VITE_API_TOKEN as string | undefined
 
 async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(AUTH_TOKEN ? { Authorization: `Bearer ${AUTH_TOKEN}` } : {}),
+      ...options?.headers
+    }
   })
   if (!res.ok) {
     const err = await res.json()

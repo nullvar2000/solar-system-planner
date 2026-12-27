@@ -1,0 +1,84 @@
+# Solar System Planner — single-node friendly deployment.
+# SQLite on a ReadWriteOnce volume means exactly one writer: replicas stays 1
+# and the strategy is Recreate so the new pod never races the old for the PVC.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: solar-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: solar
+  labels:
+    app: solar
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: solar
+  template:
+    metadata:
+      labels:
+        app: solar
+    spec:
+      containers:
+        - name: solar
+          image: ghcr.io/nullvar2000/solar-system-planner:latest
+          ports:
+            - containerPort: 3001
+              name: http
+          env:
+            - name: PORT
+              value: "3001"
+            - name: SOLAR_DB_PATH
+              value: /data/solar.db
+            - name: SOLAR_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: solar-auth
+                  key: token
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: solar-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: solar
+  labels:
+    app: solar
+spec:
+  selector:
+    app: solar
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

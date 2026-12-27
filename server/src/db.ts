@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3'
+import { mkdirSync } from 'fs'
 import { resolve, dirname } from 'path'
 import { fileURLToPath } from 'url'
 
@@ -6,6 +7,10 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
 const dbPath = process.env.SOLAR_DB_PATH
   ? resolve(process.env.SOLAR_DB_PATH)
   : resolve(__dirname, '../data/solar.db')
+
+// Deployments point SOLAR_DB_PATH at a volume (e.g. /data/solar.db); the mount
+// may exist while the dir does not, so create it before opening.
+mkdirSync(dirname(dbPath), { recursive: true })
 
 export const db = new Database(dbPath)
 

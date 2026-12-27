@@ -1,11 +1,8 @@
 import http from 'node:http'
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
-import { httpApiClient } from './api'
-import { createMcpServer } from './server'
+import { handleMcpRequest } from './embed'
 
-// Stateless Streamable HTTP: a fresh McpServer + transport per POST request.
-// All solar tools are request->response, so no sessions are needed and this
-// scales horizontally (the phase-D plan mounts the same factory on Fastify).
+// Standalone Streamable HTTP front (dev/standalone). The deployed single image
+// instead mounts the same handler on the Fastify app (server/src/mcpRoutes.ts).
 const port = Number(process.env.SOLAR_MCP_PORT ?? 3002)
 const base = process.env.SOLAR_API_BASE ?? 'http://localhost:3001/api'
 
@@ -42,17 +39,7 @@ const server = http.createServer(async (req, res) => {
   }
   try {
     const body = await readBody(req)
-    const mcp = createMcpServer(httpApiClient(base))
-    const transport = new StreamableHTTPServerTransport({
-      sessionIdGenerator: undefined,
-      enableJsonResponse: true
-    })
-    res.on('close', () => {
-      void transport.close()
-      void mcp.close()
-    })
-    await mcp.connect(transport)
-    await transport.handleRequest(req, res, body)
+    await handleMcpRequest(base, req, res, body)
   } catch (err) {
     if (!res.headersSent) {
       res.writeHead(400, { 'content-type': 'application/json' })
