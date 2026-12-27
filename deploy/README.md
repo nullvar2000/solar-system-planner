@@ -8,7 +8,9 @@ volume (one writer — the Deployment uses `replicas: 1` + `Recreate`).
 
 CI (`.github/workflows/docker.yml`) publishes to
 `ghcr.io/nullvar2000/solar-system-planner` (`latest`, per-sha, per-tag) on every
-push to `main`. Local build:
+push to `main`. Releases: bump the package versions, then push a semver git tag
+— `git tag v0.2.0 && git push origin v0.2.0` publishes `:0.2.0`, `:0.2` and
+`:0` alongside the sha tag. Local build:
 
 ```sh
 podman build -t solar-planner .
