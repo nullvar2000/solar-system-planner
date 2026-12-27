@@ -71,6 +71,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.3
         version: 1.32.3(zod@3.25.76)
+      '@solar/core':
+        specifier: workspace:*
+        version: link:../core
       zod:
         specifier: ^3.25.1
         version: 3.25.76

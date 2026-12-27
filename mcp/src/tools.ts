@@ -1,9 +1,20 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
+import type { ProjectConfig } from '@solar/core'
 import type { ApiClient } from './api'
 import { KINDS, KIND_PATH, type Kind } from './kinds'
 import { specsByKind, similarQuerySchema } from './schemas'
 import { findSimilar } from './similar'
+import {
+  DesignContext,
+  StringArgs,
+  applyPlacement,
+  applyRemoveDevice,
+  applyString,
+  applyUnwire,
+  applyWire,
+  summarize
+} from './design'
 
 const kindSchema = z.enum(KINDS).describe('Which catalog the row lives in')
 
@@ -30,6 +41,11 @@ function badSpecs(err: z.ZodError) {
       }
     ]
   }
+}
+
+// Validation problems with the caller's arguments (not an API failure).
+function toolError(text: string) {
+  return { isError: true, content: [{ type: 'text' as const, text }] }
 }
 
 // Wrap a handler so API failures become tool errors instead of crashes.
@@ -193,5 +209,209 @@ export function registerCatalogTools(server: McpServer, api: ApiClient): void {
           })
         )
       )
+  )
+}
+
+const deviceKindSchema = z.enum([
+  'panel',
+  'inverter',
+  'charge-controller',
+  'battery',
+  'busbar',
+  'combiner',
+  'breaker'
+])
+
+const terminalRefSchema = z.object({
+  deviceId: z.string().describe('Placed device id like "dev-3" (see projects.get / projects.place)')
+})
+
+// Design tools load the saved config, mutate it through @solar/core semantics,
+// then write back with an optimistic concurrency token so a concurrent browser
+// edit (or a second agent call) can't silently clobber either one.
+export function registerProjectDesignTools(server: McpServer, api: ApiClient): void {
+  async function loadProject(id: number) {
+    const row = (await api.get(`/projects/${id}`)) as Record<string, unknown>
+    const raw = row.config_json ?? row.config
+    const config = (typeof raw === 'string' ? JSON.parse(raw) : raw) as ProjectConfig
+    if (!config || config.version !== 2 || !Array.isArray(config.devices)) {
+      throw new Error('unsupported project config (expected version 2)')
+    }
+    return { config, name: String(row.name ?? ''), token: String(row.updated_at ?? '') }
+  }
+
+  async function loadContext(): Promise<DesignContext> {
+    const [panels, inverters, controllers, batteries] = await Promise.all([
+      api.get('/panels') as Promise<unknown[]>,
+      api.get('/inverters') as Promise<unknown[]>,
+      api.get('/charge-controllers') as Promise<unknown[]>,
+      api.get('/batteries') as Promise<unknown[]>
+    ])
+    return {
+      panels: panels as DesignContext['panels'],
+      inverters: inverters as DesignContext['inverters'],
+      controllers: controllers as DesignContext['controllers'],
+      batteries: batteries as DesignContext['batteries']
+    }
+  }
+
+  async function saveProject(id: number, name: string, config: ProjectConfig, token: string) {
+    // The PUT route 409s if updated_at moved since we read it.
+    return api.send(`/projects/${id}`, 'PUT', { name, config, expected_updated_at: token })
+  }
+
+  function mutationResult(config: ProjectConfig, ctx: DesignContext, extra: Record<string, unknown>) {
+    return ok({ ...extra, summary: summarize(config, ctx) })
+  }
+
+  server.registerTool(
+    'projects.place',
+    {
+      title: 'Place a device on the canvas',
+      description:
+        'Add a placed device to a project. refId is the catalog row id (required for panel/inverter/' +
+        'charge-controller). Position is auto-laid-out unless x/y are given. Returns the new device ' +
+        'and an updated design summary. This is the ONLY way to place devices — never hand-write config_json.',
+      inputSchema: {
+        projectId: z.number().int().positive(),
+        kind: deviceKindSchema,
+        refId: z
+          .number()
+          .int()
+          .positive()
+          .nullable()
+          .optional()
+          .describe('Catalog row id; null for busbar/combiner/breaker'),
+        x: z.number().optional(),
+        y: z.number().optional(),
+        combinerInputs: z.number().int().min(1).max(12).optional()
+      }
+    },
+    async ({ projectId, kind, refId, x, y, combinerInputs }) =>
+      guarded(async () => {
+        const { config, name, token } = await loadProject(projectId)
+        const ctx = await loadContext()
+        const placed = applyPlacement(config, kind, refId ?? null, ctx, { x, y, combinerInputs })
+        if (!placed.ok) return toolError(placed.errors.join('; '))
+        await saveProject(projectId, name, config, token)
+        return mutationResult(config, ctx, { placed: placed.device })
+      })
+  )
+
+  server.registerTool(
+    'projects.wire',
+    {
+      title: 'Connect two terminals with a wire',
+      description:
+        'Add a wire between two placed-device terminals. Validates terminal ids exist, polarity is legal ' +
+        '(AC only pairs AC/any; DC any-to-any: series +->-, parallel +->+), and each terminal is under its ' +
+        'wire cap. Terminal ids: panels use +/-, inverters pv0+/pv0-.../bat+/bat-/ac, controllers ' +
+        'pv+/pv-/bat+/bat-, busbars bus+/bus-. Returns the connection and the new summary. Prefer ' +
+        'projects.string for a whole series run.',
+      inputSchema: {
+        projectId: z.number().int().positive(),
+        from: terminalRefSchema.extend({ terminal: z.string() }),
+        to: terminalRefSchema.extend({ terminal: z.string() })
+      }
+    },
+    async ({ projectId, from, to }) =>
+      guarded(async () => {
+        const { config, name, token } = await loadProject(projectId)
+        const ctx = await loadContext()
+        const wired = applyWire(config, from, to, ctx)
+        if (!wired.ok) return toolError(wired.errors.join('; '))
+        await saveProject(projectId, name, config, token)
+        return mutationResult(config, ctx, { connected: wired.connection })
+      })
+  )
+
+  server.registerTool(
+    'projects.string',
+    {
+      title: 'Wire a series string into an inverter/controller',
+      description:
+        'The main build verb. Places panels (fromCatalog: {refId,count}) or uses already-placed panelIds, ' +
+        'wires them in a series string, and terminates it at an inverter MPPT input or a charge-controller ' +
+        'PV input — atomically. destinationDeviceId is a placed inverter/controller (place it first with ' +
+        'projects.place). Returns placed + connected ids and the design summary.',
+      inputSchema: {
+        projectId: z.number().int().positive(),
+        destinationDeviceId: z.string().describe('Placed inverter or charge-controller device id'),
+        input: z
+          .number()
+          .int()
+          .min(0)
+          .optional()
+          .describe('Inverter MPPT input index (0-based). Ignored for controllers'),
+        fromCatalog: z
+          .object({ refId: z.number().int().positive(), count: z.number().int().min(1).max(40) })
+          .optional(),
+        panelIds: z.array(z.string()).optional()
+      }
+    },
+    async ({ projectId, destinationDeviceId, input, fromCatalog, panelIds }) =>
+      guarded(async () => {
+        const { config, name, token } = await loadProject(projectId)
+        const ctx = await loadContext()
+        const args: StringArgs = { destinationDeviceId, input, fromCatalog, panelIds }
+        const strung = applyString(config, args, ctx)
+        if (!strung.ok) return toolError(strung.errors.join('; '))
+        await saveProject(projectId, name, config, token)
+        return mutationResult(config, ctx, { placed: strung.placedIds, connected: strung.connectionIds })
+      })
+  )
+
+  server.registerTool(
+    'projects.unwire',
+    {
+      title: 'Remove a wire',
+      description: 'Delete a connection by its id (see projects.get).',
+      inputSchema: { projectId: z.number().int().positive(), connectionId: z.string() }
+    },
+    async ({ projectId, connectionId }) =>
+      guarded(async () => {
+        const { config, name, token } = await loadProject(projectId)
+        const ctx = await loadContext()
+        const done = applyUnwire(config, connectionId)
+        if (!done.ok) return toolError(done.errors.join('; '))
+        await saveProject(projectId, name, config, token)
+        return mutationResult(config, ctx, { removed: connectionId })
+      })
+  )
+
+  server.registerTool(
+    'projects.remove',
+    {
+      title: 'Remove a placed device',
+      description: 'Delete a placed device and every wire touching it (see projects.get).',
+      inputSchema: { projectId: z.number().int().positive(), deviceId: z.string() }
+    },
+    async ({ projectId, deviceId }) =>
+      guarded(async () => {
+        const { config, name, token } = await loadProject(projectId)
+        const ctx = await loadContext()
+        const done = applyRemoveDevice(config, deviceId)
+        if (!done.ok) return toolError(done.errors.join('; '))
+        await saveProject(projectId, name, config, token)
+        return mutationResult(config, ctx, { removed: deviceId, removedWires: done.removedWires })
+      })
+  )
+
+  server.registerTool(
+    'projects.validate',
+    {
+      title: 'Validate a design',
+      description:
+        'Run the full electrical model over the saved design without changing it: strings/groups, shorts, ' +
+        'circuit warnings, and per-inverter/controller checks (cold Voc, Vmp, current, power, battery bank). ' +
+        'Read-only — call it after edits to see if the system is sound.',
+      inputSchema: { projectId: z.number().int().positive() }
+    },
+    async ({ projectId }) =>
+      guarded(async () => {
+        const { config } = await loadProject(projectId)
+        const ctx = await loadContext()
+        return ok(summarize(config, ctx))
+      })
   )
 }

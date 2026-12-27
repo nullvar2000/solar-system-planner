@@ -21,9 +21,15 @@ export async function projectRoutes(app: FastifyInstance) {
     return db.prepare('SELECT * FROM projects WHERE id = ?').get(result.lastInsertRowid)
   })
 
-  app.put('/:id', async (req) => {
+  app.put('/:id', async (req, reply) => {
     const { id } = req.params as { id: string }
     const body = req.body as any
+    const current = db.prepare('SELECT updated_at FROM projects WHERE id = ?').get(id) as { updated_at: string } | undefined
+    if (current && body.expected_updated_at !== undefined && body.expected_updated_at !== current.updated_at) {
+      // Optimistic concurrency: agent (MCP) and browser can both write here.
+      reply.code(409)
+      return { error: 'Project changed since it was read — reload before writing' }
+    }
     const result = db.prepare(`
       UPDATE projects SET name=?, config_json=?, updated_at=datetime('now') WHERE id=?
     `).run(body.name, JSON.stringify(body.config), id)
