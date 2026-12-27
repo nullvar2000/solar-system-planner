@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { api } from '../lib/api'
-import { ChargeController } from '../types'
+import { ChargeController } from '@solar/core'
 
 interface ChargeControllerStore {
   controllers: ChargeController[]

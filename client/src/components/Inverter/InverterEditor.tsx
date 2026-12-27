@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Inverter } from '../../types'
+import { Inverter } from '@solar/core'
 import { useInverterStore } from '../../store/inverters'
 import { useManufacturerStore } from '../../store/manufacturers'
 import { MANUFACTURER_DATALIST_ID } from '../ManufacturerOptions'

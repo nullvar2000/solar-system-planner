@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { ChargeController } from '../../types'
+import { ChargeController } from '@solar/core'
 import { useChargeControllerStore } from '../../store/chargeControllers'
 import { useManufacturerStore } from '../../store/manufacturers'
 import { MANUFACTURER_DATALIST_ID } from '../ManufacturerOptions'

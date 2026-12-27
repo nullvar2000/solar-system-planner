@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { computeBom } from './bom'
-import type { Battery, ChargeController, Inverter, Panel, PlacedDevice } from '../types'
+import type { Battery, ChargeController, Inverter, Panel, PlacedDevice } from './types'
 
 const panel = (id: number, model: string, price: number): Panel => ({
   id,

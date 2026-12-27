@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useCanvasStore } from '../../store/canvas'
 import { useProjectStore } from '../../store/projects'
-import { ProjectConfig } from '../../types'
+import { ProjectConfig } from '@solar/core'
 
 export function ProjectBar() {
   const { devices, connections, loads, pxPerFt, restoreState } = useCanvasStore()

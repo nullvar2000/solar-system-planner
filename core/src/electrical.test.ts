@@ -13,7 +13,7 @@ import {
   validatePlacedInverter
 } from './electrical'
 import type { GroupInfo } from './topology'
-import type { ChargeController, Inverter, Panel, PlacedDevice } from '../types'
+import type { ChargeController, Inverter, Panel, PlacedDevice } from './types'
 
 const makePanel = (id: number, over: Partial<Panel> = {}): Panel => ({
   id,

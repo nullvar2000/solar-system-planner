@@ -7,9 +7,10 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@solar/core": "workspace:*",
     "konva": "^9.3.6",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

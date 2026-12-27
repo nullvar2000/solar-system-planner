@@ -1,4 +1,4 @@
-import { Connection, Inverter, Panel, PlacedDevice } from '../types'
+import { Connection, Inverter, Panel, PlacedDevice } from './types'
 import { internalBonds, terminalCapacity, terminalPolarity } from './terminals'
 
 export interface TerminalRef {

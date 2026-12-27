@@ -1,7 +1,7 @@
 import { Line } from 'react-konva'
-import { Connection, PlacedDevice } from '../../types'
+import { Connection, PlacedDevice } from '@solar/core'
 import { useInverterStore } from '../../store/inverters'
-import { POLARITY_COLORS, getTerminalPosition, terminalPolarity } from '../../lib/terminals'
+import { POLARITY_COLORS, getTerminalPosition, terminalPolarity } from '@solar/core'
 
 interface Props {
   connection: Connection

@@ -4,9 +4,9 @@ import { usePanelStore } from '../../store/panels'
 import { useInverterStore } from '../../store/inverters'
 import { useBatteryStore } from '../../store/batteries'
 import { useChargeControllerStore } from '../../store/chargeControllers'
-import { bankElectricals } from '../../lib/battery'
-import { deviceShortLabel } from '../../lib/topology'
-import { PlacedDevice } from '../../types'
+import { bankElectricals } from '@solar/core'
+import { deviceShortLabel } from '@solar/core'
+import { PlacedDevice } from '@solar/core'
 
 const fmt = (n: number) => n.toLocaleString(undefined, { maximumFractionDigits: 2 })
 

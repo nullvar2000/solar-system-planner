@@ -1,7 +1,7 @@
 import { create } from 'zustand'
-import { Connection, DeviceKind, Load, PlacedDevice, ProjectConfig } from '../types'
-import { TerminalRef } from '../lib/topology'
-import { combinerWidth } from '../lib/terminals'
+import { Connection, DeviceKind, Load, PlacedDevice, ProjectConfig } from '@solar/core'
+import { TerminalRef } from '@solar/core'
+import { combinerWidth } from '@solar/core'
 
 export interface ActivePlacement {
   kind: DeviceKind

@@ -1,4 +1,4 @@
-import { Battery, Connection, Inverter, Panel, PlacedDevice } from '../types'
+import { Battery, Connection, Inverter, Panel, PlacedDevice } from './types'
 import { GroupInfo, batteriesForInverter } from './topology'
 import { Electricals, computeGroupElectricals } from './electrical'
 import { getTerminalPosition } from './terminals'

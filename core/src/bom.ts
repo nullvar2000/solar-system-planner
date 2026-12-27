@@ -1,4 +1,4 @@
-import { Battery, ChargeController, Inverter, Panel, PlacedDevice } from '../types'
+import { Battery, ChargeController, Inverter, Panel, PlacedDevice } from './types'
 
 export const BUSBAR_PRICE = 75
 export const BREAKER_PRICE = 40

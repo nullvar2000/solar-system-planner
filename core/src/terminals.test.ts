@@ -10,7 +10,7 @@ import {
   terminalCapacity,
   terminalPolarity
 } from './terminals'
-import type { Inverter, PlacedDevice } from '../types'
+import type { Inverter, PlacedDevice } from './types'
 
 const device = (over: Partial<PlacedDevice> & { id: string }): PlacedDevice => ({
   kind: 'panel',

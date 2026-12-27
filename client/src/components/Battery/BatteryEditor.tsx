@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Battery } from '../../types'
+import { Battery } from '@solar/core'
 import { useBatteryStore } from '../../store/batteries'
 import { useManufacturerStore } from '../../store/manufacturers'
 import { MANUFACTURER_DATALIST_ID } from '../ManufacturerOptions'

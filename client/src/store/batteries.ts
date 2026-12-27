@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { api } from '../lib/api'
-import { Battery } from '../types'
+import { Battery } from '@solar/core'
 
 interface BatteryStore {
   batteries: Battery[]

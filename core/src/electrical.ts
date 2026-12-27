@@ -1,4 +1,4 @@
-import { ChargeController, Inverter, Panel, PlacedDevice } from '../types'
+import { ChargeController, Inverter, Panel, PlacedDevice } from './types'
 import { GroupInfo } from './topology'
 
 export const STC_TEMP_C = 25

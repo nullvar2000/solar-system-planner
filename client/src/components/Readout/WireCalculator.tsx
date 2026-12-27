@@ -1,8 +1,8 @@
 import { useState, useMemo } from 'react'
 import { useCanvasStore } from '../../store/canvas'
 import { usePanelStore } from '../../store/panels'
-import { findStrings } from '../../lib/topology'
-import { calculateWireGauge, computeArrayElectricals, panelMap } from '../../lib/electrical'
+import { findStrings } from '@solar/core'
+import { calculateWireGauge, computeArrayElectricals, panelMap } from '@solar/core'
 
 // Standalone calculator for arbitrary A / ft / V inputs. The selected-wire
 // panel (click a wire) shows length + suggested gauge automatically.

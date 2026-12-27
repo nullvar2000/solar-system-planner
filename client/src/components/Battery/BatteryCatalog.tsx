@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useBatteryStore } from '../../store/batteries'
 import { BatteryEditor } from './BatteryEditor'
-import { Battery } from '../../types'
+import { Battery } from '@solar/core'
 
 export function BatteryCatalog() {
   const { batteries, loading, deleteBattery } = useBatteryStore()

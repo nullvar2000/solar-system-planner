@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { usePanelStore } from '../../store/panels'
 import { PanelEditor } from './PanelEditor'
-import { Panel } from '../../types'
+import { Panel } from '@solar/core'
 
 export function PanelCatalog() {
   const { panels, loading, deletePanel } = usePanelStore()
