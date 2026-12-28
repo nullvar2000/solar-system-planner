@@ -240,6 +240,29 @@ export function estimateProduction(
   }
 }
 
+// Resolve the MPPT window/current/watt limits for one input: a per-input
+// entry in inverter.mppt_inputs overrides the global mppt_* fields for that
+// input only. The label names the physical input when the row has one
+// ("MPPT 1 (MC4)"), so UI and MCP reasons point at the real connector.
+export interface ResolvedMpptSpec {
+  label: string
+  minV: number
+  maxV: number
+  maxA: number
+  maxW: number | null
+}
+
+export function resolveMpptSpec(inverter: Inverter, index: number): ResolvedMpptSpec {
+  const o = inverter.mppt_inputs?.[index]
+  return {
+    label: `MPPT ${index + 1}${o?.name ? ` (${o.name})` : ''}`,
+    minV: o?.min_v ?? inverter.mppt_min_v,
+    maxV: o?.max_v ?? inverter.mppt_max_v,
+    maxA: o?.max_a ?? inverter.max_input_a,
+    maxW: o?.max_w ?? null
+  }
+}
+
 export function validatePlacedInverter(
   inverter: Inverter,
   groupsByInput: Map<number, GroupInfo>,
@@ -255,18 +278,21 @@ export function validatePlacedInverter(
     if (!group) continue
     const e = computeGroupElectricals(group, panels)
     totalW += e.w
-    const voc = upperLimitCheck(`Voc (cold ${COLD_TEMP_C}°C)`, e.vocCold, inverter.mppt_max_v, 'V', 'Cold Voc')
-    const vmp = lowerLimitCheck('Vmp', e.v, inverter.mppt_min_v, 'V')
-    const amp = upperLimitCheck('Current', e.a, inverter.max_input_a, 'A', 'Array current')
-    const statuses = [voc.status, vmp.status, amp.status]
+    const spec = resolveMpptSpec(inverter, i)
+    const voc = upperLimitCheck(`Voc (cold ${COLD_TEMP_C}°C)`, e.vocCold, spec.maxV, 'V', 'Cold Voc')
+    const vmp = lowerLimitCheck('Vmp', e.v, spec.minV, 'V')
+    const amp = upperLimitCheck('Current', e.a, spec.maxA, 'A', 'Array current')
+    const sub = [voc, vmp, amp]
+    if (spec.maxW !== null) sub.push(upperLimitCheck('Power', e.w, spec.maxW, 'W', 'String power'))
+    const statuses = sub.map((c) => c.status)
     const inputStatus: CheckStatus = statuses.includes('fail')
       ? 'fail'
       : statuses.includes('warn')
         ? 'warn'
         : 'ok'
-    const issues = [voc.issues, vmp.issues, amp.issues].flat().filter((s): s is string => !!s)
+    const issues = sub.flatMap((c) => c.issues ?? [])
     checks.push({
-      label: `MPPT ${i + 1}`,
+      label: spec.label,
       status: inputStatus,
       detail: `Voc ${e.vocCold.toFixed(1)}V · Vmp ${e.v.toFixed(1)}V · ${e.a.toFixed(1)}A`,
       ...(issues.length ? { issues } : {})

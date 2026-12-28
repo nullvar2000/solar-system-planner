@@ -45,7 +45,8 @@ export function initSchema() {
       max_power_w REAL NOT NULL,
       max_pv_inputs INTEGER NOT NULL DEFAULT 1,
       battery_voltage REAL NOT NULL DEFAULT 0,
-      price REAL NOT NULL DEFAULT 0
+      price REAL NOT NULL DEFAULT 0,
+      mppt_inputs TEXT
     );
 
     CREATE TABLE IF NOT EXISTS charge_controllers (
@@ -77,4 +78,17 @@ export function initSchema() {
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `)
+
+  // Additive columns for databases created before the field existed. SQLite has
+  // no ADD COLUMN IF NOT EXISTS, so attempt and tolerate the duplicate error —
+  // this is the whole "migration" story (AGENTS.md: no migration system).
+  addColumn('inverters', 'mppt_inputs TEXT')
+}
+
+function addColumn(table: string, ddl: string) {
+  try {
+    db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`)
+  } catch (err) {
+    if (!String(err).includes('duplicate column')) throw err
+  }
 }

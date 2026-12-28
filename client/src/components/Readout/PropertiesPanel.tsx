@@ -178,6 +178,16 @@ export function PropertiesPanel() {
                 <>
                   <SpecRow label="MPPT range" value={`${inverter.mppt_min_v}–${inverter.mppt_max_v} V`} />
                   <SpecRow label="Max input" value={`${inverter.max_input_a} A`} />
+                  {(inverter.mppt_inputs ?? []).map(
+                    (r, i) =>
+                      r && (
+                        <SpecRow
+                          key={i}
+                          label={`MPPT ${i + 1}${r.name ? ` (${r.name})` : ''}`}
+                          value={`${r.min_v}–${r.max_v} V · ${r.max_a} A${r.max_w ? ` · ${r.max_w} W` : ''}`}
+                        />
+                      )
+                  )}
                 </>
               )}
               <SpecRow label="Max power" value={`${inverter.max_power_w} W`} />

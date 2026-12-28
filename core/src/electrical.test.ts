@@ -292,6 +292,49 @@ describe('validatePlacedInverter', () => {
     ])
   })
 
+  it('validates asymmetric per-input MPPT ratings by name', () => {
+    const apexLike = inverter({
+      mppt_min_v: 12,
+      mppt_max_v: 280,
+      max_input_a: 16,
+      mppt_inputs: [
+        { name: 'MC4', min_v: 60, max_v: 280, max_a: 16, max_w: 2000 },
+        { name: 'XT60', min_v: 12, max_v: 60, max_a: 25, max_w: 1000 }
+      ]
+    })
+    const panels = new Map<string, Panel>([['a', makePanel(1, { vmp: 30, voc: 35, imp: 20 })]])
+    const v = validatePlacedInverter(
+      apexLike,
+      new Map<number, GroupInfo>([
+        [0, group([['a']])],
+        [1, group([['a']])]
+      ]),
+      panels
+    )
+    const mc4 = v.checks.find((c) => c.label === 'MPPT 1 (MC4)')!
+    expect(mc4.status).toBe('fail')
+    expect(mc4.issues).toEqual([
+      'Vmp 30.0V is below the 60V min',
+      'Array current 20.0A exceeds the 16A max'
+    ])
+    const xt60 = v.checks.find((c) => c.label === 'MPPT 2 (XT60)')!
+    expect(xt60.status).toBe('ok')
+    expect(xt60.issues).toBeUndefined()
+  })
+
+  it('checks per-input watt caps independently of the array total', () => {
+    const inv = inverter({
+      max_power_w: 5000,
+      mppt_inputs: [{ name: 'HV', min_v: 20, max_v: 500, max_a: 25, max_w: 500 }, null]
+    })
+    const panels = new Map<string, Panel>([['a', makePanel(1, { vmp: 100, voc: 120, imp: 7 })]])
+    const v = validatePlacedInverter(inv, new Map([[0, group([['a']])]]), panels)
+    const hv = v.checks.find((c) => c.label === 'MPPT 1 (HV)')!
+    expect(hv.status).toBe('fail')
+    expect(hv.issues).toEqual(['String power 700.0W exceeds the 500W max'])
+    expect(v.checks.find((c) => c.label === 'MPPT 2')).toBeUndefined()
+  })
+
   it('passes with no groups', () => {
     const v = validatePlacedInverter(inverter(), new Map(), new Map())
     expect(v.status).toBe('ok')
