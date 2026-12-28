@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   batteriesForInverter,
   canConnect,
+  convertersFeedingTerminal,
   findCircuitWarnings,
   findShorts,
   findStrings,
@@ -577,5 +578,105 @@ describe('charge controllers', () => {
       conn('brk', 'out', 'cc1', 'bat-')
     ]
     expect(batteriesForInverter('cc1', devices, connections).map((d) => d.id)).toEqual(['b1'])
+  })
+})
+
+const dcConverter = (id: string, refId = 1): PlacedDevice => ({
+  id,
+  kind: 'dc-converter',
+  refId,
+  x: 0,
+  y: 0,
+  width: 110,
+  height: 70
+})
+
+describe('dc-converter topology', () => {
+  it('terminates a string at the converter input', () => {
+    const devices = [panel('p1'), panel('p2'), dcConverter('d1')]
+    const connections = [
+      conn('p1', '-', 'p2', '+'),
+      conn('p1', '+', 'd1', 'in+'),
+      conn('p2', '-', 'd1', 'in-')
+    ]
+    const groups = findStrings(devices, connections)
+    expect(groups).toHaveLength(1)
+    expect(groups[0].destination).toEqual({ deviceId: 'd1', input: 0 })
+  })
+
+  it('is a wall: panels on the output side never merge with the input string', () => {
+    const devices = [panel('p1'), panel('p2'), dcConverter('d1')]
+    const connections = [
+      conn('p1', '+', 'd1', 'in+'),
+      conn('p1', '-', 'd1', 'in-'),
+      conn('p2', '+', 'd1', 'out+'),
+      conn('p2', '-', 'd1', 'out-')
+    ]
+    const groups = findStrings(devices, connections)
+    expect(groups).toHaveLength(2)
+    const convGroup = groups.find((g) => g.panelIds.includes('p1'))!
+    expect(convGroup.destination).toEqual({ deviceId: 'd1', input: 0 })
+    const outGroup = groups.find((g) => g.panelIds.includes('p2'))!
+    expect(outGroup.destination).toBeNull()
+    const warnings = findCircuitWarnings(devices, connections, new Map())
+    expect(warnings.some((w) => w.includes('non-PV terminal') && w.includes('DC-DC converter out+'))).toBe(true)
+  })
+
+  it('warns about unconnected converter sides', () => {
+    const warnings = findCircuitWarnings([panel('p1'), dcConverter('d1')], [], new Map())
+    expect(warnings).toContain('DCDC-1 array input not connected')
+    expect(warnings).toContain('DCDC-1 converter output not connected')
+  })
+
+  it('finds a converter feeding an inverter input directly', () => {
+    const devices = [inverter('inv1'), dcConverter('d1')]
+    const connections = [conn('d1', 'out+', 'inv1', 'pv0+'), conn('d1', 'out-', 'inv1', 'pv0-')]
+    expect(
+      convertersFeedingTerminal({ deviceId: 'inv1', terminal: 'pv0+' }, devices, connections).map((d) => d.id)
+    ).toEqual(['d1'])
+  })
+
+  it('finds a converter feeding through a breaker and through a combiner', () => {
+    const devices = [inverter('inv1'), dcConverter('d1'), breaker('brk')]
+    const connsAB = [conn('d1', 'out+', 'brk', 'in'), conn('brk', 'out', 'inv1', 'pv0+')]
+    expect(
+      convertersFeedingTerminal({ deviceId: 'inv1', terminal: 'pv0+' }, devices, connsAB).map((d) => d.id)
+    ).toEqual(['d1'])
+
+    const comb = [inverter('inv1'), dcConverter('d1'), combiner('cb', 4)]
+    const connsCB = [conn('d1', 'out+', 'cb', 'in1+'), conn('cb', 'out+', 'inv1', 'pv0+')]
+    expect(
+      convertersFeedingTerminal({ deviceId: 'inv1', terminal: 'pv0+' }, comb, connsCB).map((d) => d.id)
+    ).toEqual(['d1'])
+  })
+
+  it('collects chained converters closest first, without duplicates', () => {
+    const devices = [inverter('inv1'), dcConverter('d1'), dcConverter('d2')]
+    const connections = [
+      conn('d2', 'out+', 'd1', 'in+'),
+      conn('d2', 'out-', 'd1', 'in-'),
+      conn('d1', 'out+', 'inv1', 'pv0+'),
+      conn('d1', 'out-', 'inv1', 'pv0-')
+    ]
+    expect(
+      convertersFeedingTerminal({ deviceId: 'inv1', terminal: 'pv0+' }, devices, connections).map((d) => d.id)
+    ).toEqual(['d1', 'd2'])
+  })
+
+  it('does not walk through the converter to its array side', () => {
+    // a panel string tapping the converter OUTPUT via a busbar must not
+    // resolve through the wall: no destination beyond, and a warning
+    const devices = [dcConverter('d1'), busbar('bus1'), panel('p1')]
+    const connections = [
+      conn('d1', 'out+', 'bus1', 'bus+'),
+      conn('d1', 'out-', 'bus1', 'bus-'),
+      conn('p1', '+', 'bus1', 'bus+'),
+      conn('p1', '-', 'bus1', 'bus-')
+    ]
+    const groups = findStrings(devices, connections)
+    expect(groups).toHaveLength(1)
+    expect(groups[0].destination).toBeNull()
+    const warnings = findCircuitWarnings(devices, connections, new Map())
+    expect(warnings).toContain('Group 1: not connected to an inverter')
   })
 })

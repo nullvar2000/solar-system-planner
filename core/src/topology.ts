@@ -9,6 +9,7 @@ export interface TerminalRef {
 export type Sink =
   | { kind: 'inverter-input'; deviceId: string; input: number }
   | { kind: 'controller-pv'; deviceId: string }
+  | { kind: 'converter-pv'; deviceId: string }
   | { kind: 'combiner-slot'; deviceId: string; slot: number }
   | { kind: 'busbar-rail'; deviceId: string; rail: string }
   | { kind: 'device'; deviceId: string; terminal: string }
@@ -107,6 +108,8 @@ function buildGraph(devices: PlacedDevice[], connections: Connection[]): Graph {
 const PV_INPUT = /^pv(\d+)[+-]$/
 const CONTROLLER_PV = /^pv[+-]$/
 const COMBINER_IN = /^in(\d+)[+-]$/
+const CONVERTER_IN = /^in[+-]$/
+const CONVERTER_OUT = /^out[+-]$/
 
 function classifySink(device: PlacedDevice, terminal: string): Sink {
   if (device.kind === 'inverter') {
@@ -114,6 +117,10 @@ function classifySink(device: PlacedDevice, terminal: string): Sink {
     if (m) return { kind: 'inverter-input', deviceId: device.id, input: Number(m[1]) }
   } else if (device.kind === 'charge-controller') {
     if (CONTROLLER_PV.test(terminal)) return { kind: 'controller-pv', deviceId: device.id }
+  } else if (device.kind === 'dc-converter') {
+    // Only the input side terminates a string; a panel wired to out± reads
+    // as a plain 'device' sink (flagged as a non-PV connection).
+    if (CONVERTER_IN.test(terminal)) return { kind: 'converter-pv', deviceId: device.id }
   } else if (device.kind === 'combiner') {
     const m = COMBINER_IN.exec(terminal)
     if (m) return { kind: 'combiner-slot', deviceId: device.id, slot: Number(m[1]) }
@@ -206,8 +213,9 @@ function distinctDests(dests: Array<{ deviceId: string; input: number }>) {
 }
 
 // Follow wires from a terminal through breakers, combiner outputs and busbar
-// rails, collecting every inverter PV input or charge-controller PV input
-// reachable. Controller inputs use input 0 (single PV input pair).
+// rails, collecting every inverter PV input, charge-controller PV input or
+// DC-converter input reachable. Controller/converter inputs use input 0
+// (single PV/input pair); neither is walked through — both are walls.
 function resolvePvDestinations(
   start: Term,
   graph: Graph,
@@ -237,6 +245,8 @@ function resolvePvDestinations(
       if (m) out.push({ deviceId: p.deviceId, input: Number(m[1]) })
     } else if (pDevice.kind === 'charge-controller') {
       if (CONTROLLER_PV.test(p.terminal)) out.push({ deviceId: p.deviceId, input: 0 })
+    } else if (pDevice.kind === 'dc-converter') {
+      if (CONVERTER_IN.test(p.terminal)) out.push({ deviceId: p.deviceId, input: 0 })
     }
   }
   return out
@@ -248,7 +258,7 @@ function groupDestination(ends: Sink[], graph: Graph): { deviceId: string; input
     let found: Array<{ deviceId: string; input: number }> = []
     if (end.kind === 'inverter-input') {
       found = [{ deviceId: end.deviceId, input: end.input }]
-    } else if (end.kind === 'controller-pv') {
+    } else if (end.kind === 'controller-pv' || end.kind === 'converter-pv') {
       found = [{ deviceId: end.deviceId, input: 0 }]
     } else if (end.kind === 'combiner-slot') {
       found = distinctDests(resolvePvDestinations({ deviceId: end.deviceId, terminal: 'out+' }, graph, new Set(), 0))
@@ -410,6 +420,7 @@ export function deviceLabel(device: PlacedDevice, terminal?: string): string {
     panel: 'panel',
     inverter: 'inverter',
     'charge-controller': 'charge controller',
+    'dc-converter': 'DC-DC converter',
     battery: 'battery',
     busbar: 'busbar',
     combiner: 'combiner box',
@@ -424,6 +435,7 @@ export function deviceShortLabel(device: PlacedDevice): string {
     panel: 'P',
     inverter: 'INV',
     'charge-controller': 'CC',
+    'dc-converter': 'DCDC',
     battery: 'BAT',
     busbar: 'BUS',
     combiner: 'CB',
@@ -488,6 +500,53 @@ export function batteriesForInverter(
   }
   const byId = new Map(devices.map((d) => [d.id, d]))
   return [...found].map((id) => byId.get(id)).filter((d): d is PlacedDevice => Boolean(d))
+}
+
+// Walk *backwards* from a terminal (typically an inverter pv{i}±) through
+// breakers, busbar rails and combiner outputs to collect the placed
+// DC-DC converters feeding it, closest first. Chained converters are followed
+// through their input side. Like resolvePvDestinations, converters are only
+// reached, never crossed: anything beyond them belongs to their upstream
+// string group.
+export function convertersFeedingTerminal(
+  start: TerminalRef,
+  devices: PlacedDevice[],
+  connections: Connection[]
+): PlacedDevice[] {
+  const graph = buildGraph(devices, connections)
+  const found = walkConverters(start, graph, new Set(), 0)
+  const seen = new Set<string>()
+  return found.filter((d) => !seen.has(d.id) && seen.add(d.id))
+}
+
+function walkConverters(start: Term, graph: Graph, seen: Set<string>, depth: number): PlacedDevice[] {
+  if (depth > 16) return []
+  const k = tKey(start)
+  if (seen.has(k)) return []
+  seen.add(k)
+  const out: PlacedDevice[] = []
+  for (const p of graph.wires.get(k) ?? []) {
+    const d = graph.deviceById.get(p.deviceId)
+    if (!d) continue
+    if (d.kind === 'breaker') {
+      const other = graph.bonds.get(tKey(p))
+      if (other) out.push(...walkConverters(other, graph, seen, depth + 1))
+    } else if (d.kind === 'busbar') {
+      out.push(...walkConverters(p, graph, seen, depth + 1))
+    } else if (d.kind === 'combiner' && (p.terminal === 'out+' || p.terminal === 'out-')) {
+      // entered the combiner from its output side: feeders plug into the
+      // matching-polarity in_ slots
+      const sign = p.terminal === 'out+' ? '+' : '-'
+      for (let i = 0; i < (d.combinerInputs ?? 4); i++) {
+        out.push(...walkConverters({ deviceId: d.id, terminal: `in${i}${sign}` }, graph, seen, depth + 1))
+      }
+    } else if (d.kind === 'dc-converter' && CONVERTER_OUT.test(p.terminal)) {
+      out.push(d)
+      const sign = p.terminal === 'out+' ? '+' : '-'
+      out.push(...walkConverters({ deviceId: d.id, terminal: `in${sign}` }, graph, seen, depth + 1))
+    }
+  }
+  return out
 }
 
 export function findCircuitWarnings(
@@ -579,6 +638,17 @@ export function findCircuitWarnings(
     }
     if (!isTerminalWired(d.id, 'bat+', connections) && !isTerminalWired(d.id, 'bat-', connections)) {
       warnings.push(`${deviceShortLabel(d)} battery output not connected`)
+    }
+  }
+
+  // DC-DC converters with an unconnected array input or converter output
+  for (const d of devices) {
+    if (d.kind !== 'dc-converter') continue
+    if (!isTerminalWired(d.id, 'in+', connections) && !isTerminalWired(d.id, 'in-', connections)) {
+      warnings.push(`${deviceShortLabel(d)} array input not connected`)
+    }
+    if (!isTerminalWired(d.id, 'out+', connections) && !isTerminalWired(d.id, 'out-', connections)) {
+      warnings.push(`${deviceShortLabel(d)} converter output not connected`)
     }
   }
 

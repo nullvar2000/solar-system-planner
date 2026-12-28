@@ -70,6 +70,21 @@ export function initSchema() {
       price REAL NOT NULL DEFAULT 0
     );
 
+    CREATE TABLE IF NOT EXISTS dc_converters (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      manufacturer TEXT NOT NULL,
+      model TEXT NOT NULL,
+      min_input_v REAL NOT NULL,
+      max_input_v REAL NOT NULL,
+      max_input_a REAL NOT NULL,
+      output_min_v REAL NOT NULL,
+      output_max_v REAL NOT NULL,
+      max_output_a REAL NOT NULL,
+      max_power_w REAL NOT NULL,
+      efficiency REAL NOT NULL DEFAULT 0.95,
+      price REAL NOT NULL DEFAULT 0
+    );
+
     CREATE TABLE IF NOT EXISTS projects (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,

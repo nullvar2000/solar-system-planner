@@ -26,6 +26,12 @@ export function seed() {
     VALUES (?, ?, ?, ?, ?, ?)
   `)
 
+  const insertDcConverter = db.prepare(`
+    INSERT INTO dc_converters (manufacturer, model, min_input_v, max_input_v, max_input_a,
+      output_min_v, output_max_v, max_output_a, max_power_w, efficiency, price)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `)
+
   const seedData = db.transaction(() => {
     if (count('panels') === 0) {
       insertPanel.run('Generic', '100W', 18.5, 5.4, 22.0, 5.8, 100, -0.003, 0.003, 41.3, 23.6, 150)

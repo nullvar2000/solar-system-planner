@@ -27,6 +27,7 @@ export function TopologyPanel() {
     const dest = deviceById.get(g.destination.deviceId)
     if (!dest) return null
     if (dest.kind === 'charge-controller') return `${deviceShortLabel(dest)} · PV in`
+    if (dest.kind === 'dc-converter') return `${deviceShortLabel(dest)} · in`
     return `${deviceShortLabel(dest)} · MPPT ${g.destination.input + 1}`
   }
 

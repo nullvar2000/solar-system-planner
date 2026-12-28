@@ -1,4 +1,4 @@
-import { Battery, ChargeController, Inverter, Panel, PlacedDevice } from './types'
+import { Battery, ChargeController, DcConverter, Inverter, Panel, PlacedDevice } from './types'
 
 export const BUSBAR_PRICE = 75
 export const BREAKER_PRICE = 40
@@ -15,18 +15,21 @@ export function computeBom(
   panels: Panel[],
   inverters: Inverter[],
   batteries: Battery[],
-  controllers: ChargeController[] = []
+  controllers: ChargeController[] = [],
+  converters: DcConverter[] = []
 ): { rows: BomRow[]; total: number } {
   const rows: BomRow[] = []
   const panelById = new Map(panels.map((p) => [p.id, p]))
   const inverterById = new Map(inverters.map((i) => [i.id, i]))
   const batteryById = new Map(batteries.map((b) => [b.id, b]))
   const controllerById = new Map(controllers.map((c) => [c.id, c]))
+  const converterById = new Map(converters.map((c) => [c.id, c]))
 
   const panelCounts = new Map<number, number>()
   const inverterCounts = new Map<number, number>()
   const batteryCounts = new Map<number, number>()
   const controllerCounts = new Map<number, number>()
+  const converterCounts = new Map<number, number>()
   let combinerCount = 0
   let breakerCount = 0
   let busbarCount = 0
@@ -38,6 +41,8 @@ export function computeBom(
       inverterCounts.set(d.refId, (inverterCounts.get(d.refId) ?? 0) + 1)
     } else if (d.kind === 'charge-controller' && d.refId !== null) {
       controllerCounts.set(d.refId, (controllerCounts.get(d.refId) ?? 0) + 1)
+    } else if (d.kind === 'dc-converter' && d.refId !== null) {
+      converterCounts.set(d.refId, (converterCounts.get(d.refId) ?? 0) + 1)
     } else if (d.kind === 'battery' && d.refId !== null) {
       const cells = (d.batterySeries ?? 1) * (d.batteryParallel ?? 1)
       batteryCounts.set(d.refId, (batteryCounts.get(d.refId) ?? 0) + cells)
@@ -64,6 +69,11 @@ export function computeBom(
     const c = controllerById.get(id)
     if (!c) continue
     rows.push({ label: `${c.manufacturer} ${c.model} (${c.type.toUpperCase()} charge controller)`, qty, unitPrice: c.price })
+  }
+  for (const [id, qty] of converterCounts) {
+    const c = converterById.get(id)
+    if (!c) continue
+    rows.push({ label: `${c.manufacturer} ${c.model} (DC-DC converter)`, qty, unitPrice: c.price })
   }
   for (const [id, qty] of batteryCounts) {
     const b = batteryById.get(id)

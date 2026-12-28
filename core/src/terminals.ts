@@ -7,6 +7,7 @@ export const GRID_PX = 20
 export const DEVICE_SIZES: Record<Exclude<DeviceKind, 'panel'>, { width: number; height: number }> = {
   inverter: { width: 140, height: 100 },
   'charge-controller': { width: 110, height: 80 },
+  'dc-converter': { width: 110, height: 70 },
   battery: { width: 110, height: 80 },
   busbar: { width: 220, height: 48 },
   combiner: { width: 0, height: 90 },
@@ -78,6 +79,17 @@ export function getTerminals(device: PlacedDevice, inverter: Inverter | null): T
         { id: 'pv-', label: 'PV−', polarity: 'neg', dx: w / 2 + 15, dy: -10 },
         { id: 'bat+', label: 'BAT+', polarity: 'pos', dx: w / 2 - 15, dy: h + 10 },
         { id: 'bat-', label: 'BAT−', polarity: 'neg', dx: w / 2 + 15, dy: h + 10 }
+      ]
+
+    case 'dc-converter':
+      // Array side on top, regulated output on the bottom. No internal bond:
+      // like a charge controller it is a wall in the conductor graph (the
+      // transformation is modeled in electrical.ts, not by bond walking).
+      return [
+        { id: 'in+', label: 'IN+', polarity: 'pos', dx: w / 2 - 15, dy: -10 },
+        { id: 'in-', label: 'IN−', polarity: 'neg', dx: w / 2 + 15, dy: -10 },
+        { id: 'out+', label: 'OUT+', polarity: 'pos', dx: w / 2 - 15, dy: h + 10 },
+        { id: 'out-', label: 'OUT−', polarity: 'neg', dx: w / 2 + 15, dy: h + 10 }
       ]
 
     case 'battery':

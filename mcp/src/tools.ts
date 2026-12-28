@@ -58,7 +58,7 @@ export function registerCatalogTools(server: McpServer, api: ApiClient): void {
     'catalog.list',
     {
       title: 'List catalog entries',
-      description: 'List every row in one solar equipment catalog (panels, inverters, batteries, charge controllers).',
+      description: 'List every row in one solar equipment catalog (panels, inverters, batteries, charge controllers, DC-DC converters).',
       inputSchema: { kind: kindSchema }
     },
     async ({ kind }) => guarded(async () => ok(await api.get(KIND_PATH[kind as Kind])))
@@ -107,7 +107,8 @@ export function registerCatalogTools(server: McpServer, api: ApiClient): void {
           specsByKind.panel,
           specsByKind.inverter,
           specsByKind.battery,
-          specsByKind['charge-controller']
+          specsByKind['charge-controller'],
+          specsByKind['dc-converter']
         ])
       }
     },
@@ -131,7 +132,8 @@ export function registerCatalogTools(server: McpServer, api: ApiClient): void {
           specsByKind.panel,
           specsByKind.inverter,
           specsByKind.battery,
-          specsByKind['charge-controller']
+          specsByKind['charge-controller'],
+          specsByKind['dc-converter']
         ])
       }
     },
@@ -216,6 +218,7 @@ const deviceKindSchema = z.enum([
   'panel',
   'inverter',
   'charge-controller',
+  'dc-converter',
   'battery',
   'busbar',
   'combiner',
@@ -241,16 +244,18 @@ export function registerProjectDesignTools(server: McpServer, api: ApiClient): v
   }
 
   async function loadContext(): Promise<DesignContext> {
-    const [panels, inverters, controllers, batteries] = await Promise.all([
+    const [panels, inverters, controllers, converters, batteries] = await Promise.all([
       api.get('/panels') as Promise<unknown[]>,
       api.get('/inverters') as Promise<unknown[]>,
       api.get('/charge-controllers') as Promise<unknown[]>,
+      api.get('/dc-converters') as Promise<unknown[]>,
       api.get('/batteries') as Promise<unknown[]>
     ])
     return {
       panels: panels as DesignContext['panels'],
       inverters: inverters as DesignContext['inverters'],
       controllers: controllers as DesignContext['controllers'],
+      converters: converters as DesignContext['converters'],
       batteries: batteries as DesignContext['batteries']
     }
   }
@@ -270,7 +275,7 @@ export function registerProjectDesignTools(server: McpServer, api: ApiClient): v
       title: 'Place a device on the canvas',
       description:
         'Add a placed device to a project. refId is the catalog row id (required for panel/inverter/' +
-        'charge-controller). Position is auto-laid-out unless x/y are given. Returns the new device ' +
+        'charge-controller/dc-converter). Position is auto-laid-out unless x/y are given. Returns the new device ' +
         'and an updated design summary. This is the ONLY way to place devices — never hand-write config_json.',
       inputSchema: {
         projectId: z.number().int().positive(),
@@ -306,8 +311,8 @@ export function registerProjectDesignTools(server: McpServer, api: ApiClient): v
         'Add a wire between two placed-device terminals. Validates terminal ids exist, polarity is legal ' +
         '(AC only pairs AC/any; DC any-to-any: series +->-, parallel +->+), and each terminal is under its ' +
         'wire cap. Terminal ids: panels use +/-, inverters pv0+/pv0-.../bat+/bat-/ac, controllers ' +
-        'pv+/pv-/bat+/bat-, busbars bus+/bus-. Returns the connection and the new summary. Prefer ' +
-        'projects.string for a whole series run.',
+        'pv+/pv-/bat+/bat-, DC-DC converters in+/in-/out+/out-, busbars bus+/bus-. Returns the connection and ' +
+        'the new summary. Prefer projects.string for a whole series run.',
       inputSchema: {
         projectId: z.number().int().positive(),
         from: terminalRefSchema.extend({ terminal: z.string() }),
@@ -331,12 +336,13 @@ export function registerProjectDesignTools(server: McpServer, api: ApiClient): v
       title: 'Wire a series string into an inverter/controller',
       description:
         'The main build verb. Places panels (fromCatalog: {refId,count}) or uses already-placed panelIds, ' +
-        'wires them in a series string, and terminates it at an inverter MPPT input or a charge-controller ' +
-        'PV input — atomically. destinationDeviceId is a placed inverter/controller (place it first with ' +
-        'projects.place). Returns placed + connected ids and the design summary.',
+        'wires them in a series string, and terminates it at an inverter MPPT input, a charge-controller ' +
+        'PV input, or a DC-DC converter input — atomically. destinationDeviceId is a placed inverter/' +
+        'controller/converter (place it first with projects.place). Returns placed + connected ids and the ' +
+        'design summary.',
       inputSchema: {
         projectId: z.number().int().positive(),
-        destinationDeviceId: z.string().describe('Placed inverter or charge-controller device id'),
+        destinationDeviceId: z.string().describe('Placed inverter, charge-controller or DC-DC converter device id'),
         input: z
           .number()
           .int()

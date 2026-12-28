@@ -1,6 +1,6 @@
 import { Circle, Group, Line, Rect, Text } from 'react-konva'
 import { useCallback } from 'react'
-import { Battery, ChargeController, Inverter, Panel, PlacedDevice } from '@solar/core'
+import { Battery, ChargeController, DcConverter, Inverter, Panel, PlacedDevice } from '@solar/core'
 import { useCanvasStore } from '../../store/canvas'
 import { canConnect } from '@solar/core'
 import { deviceSize, getTerminals, POLARITY_COLORS, GRID_PX, TerminalDef } from '@solar/core'
@@ -13,10 +13,11 @@ interface Props {
   panel?: Panel
   inverter?: Inverter
   controller?: ChargeController
+  converter?: DcConverter
   battery?: Battery
 }
 
-export function DeviceNode({ device, panel, inverter, controller, battery }: Props) {
+export function DeviceNode({ device, panel, inverter, controller, converter, battery }: Props) {
   const {
     devices,
     connections,
@@ -194,6 +195,43 @@ export function DeviceNode({ device, panel, inverter, controller, battery }: Pro
             fontSize={10}
             fontFamily="Arial"
             fill="#ddd6fe"
+            align="center"
+          />
+        </>
+      )}
+      {device.kind === 'dc-converter' && (
+        <>
+          <Rect
+            width={w}
+            height={h}
+            fill={isSelected ? '#0891b2' : '#0e7490'}
+            stroke={isSelected ? '#06b6d4' : '#155e75'}
+            strokeWidth={isSelected ? 3 : 1}
+            cornerRadius={4}
+            opacity={0.95}
+          />
+          <Text
+            x={0}
+            y={h / 2 - 14}
+            width={w}
+            text={converter ? converter.model : 'DC-DC'}
+            fontSize={12}
+            fontFamily="Arial"
+            fill="white"
+            align="center"
+          />
+          <Text
+            x={0}
+            y={h / 2 + 4}
+            width={w}
+            text={
+              converter
+                ? `${converter.max_power_w}W · →${converter.output_max_v}V`
+                : ''
+            }
+            fontSize={10}
+            fontFamily="Arial"
+            fill="#a5f3fc"
             align="center"
           />
         </>

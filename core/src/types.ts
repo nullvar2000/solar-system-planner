@@ -61,10 +61,30 @@ export interface Battery {
   price: number
 }
 
+// DC-DC converter / PV optimizer box (e.g. a buck stage between a high-Voc
+// roof array and a power station's low-V PV input). MPPT tracks on the input
+// side; the output is regulated inside the [output_min_v, output_max_v]
+// window. efficiency is a fraction (0.95 = 95%).
+export interface DcConverter {
+  id: number
+  manufacturer: string
+  model: string
+  min_input_v: number
+  max_input_v: number
+  max_input_a: number
+  output_min_v: number
+  output_max_v: number
+  max_output_a: number
+  max_power_w: number
+  efficiency: number
+  price: number
+}
+
 export type DeviceKind =
   | 'panel'
   | 'inverter'
   | 'charge-controller'
+  | 'dc-converter'
   | 'battery'
   | 'busbar'
   | 'combiner'

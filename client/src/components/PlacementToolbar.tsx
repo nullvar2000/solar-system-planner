@@ -4,9 +4,10 @@ import { usePanelStore } from '../store/panels'
 import { useInverterStore } from '../store/inverters'
 import { useBatteryStore } from '../store/batteries'
 import { useChargeControllerStore } from '../store/chargeControllers'
-import { Battery, ChargeController, DeviceKind, Inverter, Panel } from '@solar/core'
+import { useDcConverterStore } from '../store/dcConverters'
+import { Battery, ChargeController, DcConverter, DeviceKind, Inverter, Panel } from '@solar/core'
 
-const modelLabel = (m: Panel | Inverter | Battery | ChargeController) =>
+const modelLabel = (m: Panel | Inverter | Battery | ChargeController | DcConverter) =>
   'pmax' in m
     ? ` (${m.pmax}W)`
     : 'max_power_w' in m
@@ -19,19 +20,21 @@ const KINDS: { kind: DeviceKind; label: string; icon: string }[] = [
   { kind: 'panel', label: 'Panel', icon: '▦' },
   { kind: 'inverter', label: 'Inverter', icon: '⚡' },
   { kind: 'charge-controller', label: 'Charge controller', icon: '⇌' },
+  { kind: 'dc-converter', label: 'DC-DC', icon: '↧' },
   { kind: 'battery', label: 'Battery', icon: '▮' },
   { kind: 'busbar', label: 'Busbar', icon: '▬' },
   { kind: 'combiner', label: 'Combiner box', icon: '⊞' },
   { kind: 'breaker', label: 'DC breaker', icon: '⌁' }
 ]
 
-const MODEL_KINDS: DeviceKind[] = ['panel', 'inverter', 'charge-controller', 'battery']
+const MODEL_KINDS: DeviceKind[] = ['panel', 'inverter', 'charge-controller', 'dc-converter', 'battery']
 
 export function PlacementToolbar() {
   const { panels } = usePanelStore()
   const { inverters } = useInverterStore()
   const { batteries } = useBatteryStore()
   const { controllers } = useChargeControllerStore()
+  const { converters } = useDcConverterStore()
   const { activePlacement, setActivePlacement } = useCanvasStore()
 
   // Remember the last used model per kind so re-arming keeps your choice.
@@ -44,9 +47,11 @@ export function PlacementToolbar() {
         ? inverters
         : kind === 'charge-controller'
           ? controllers
-          : kind === 'battery'
-            ? batteries
-            : []
+          : kind === 'dc-converter'
+            ? converters
+            : kind === 'battery'
+              ? batteries
+              : []
   const needsModel = (kind: DeviceKind) => MODEL_KINDS.includes(kind)
 
   const arm = (kind: DeviceKind) => {
@@ -82,7 +87,7 @@ export function PlacementToolbar() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activePlacement, panels, inverters, batteries, controllers])
+  }, [activePlacement, panels, inverters, batteries, controllers, converters])
 
   const activeKind = activePlacement?.kind ?? null
   const modelOptions = activeKind ? optionsFor(activeKind) : []

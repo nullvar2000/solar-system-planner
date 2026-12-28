@@ -17,10 +17,15 @@ ECO-WORTHY 195W", "Apex 200 — 4S Seraphim + 2S ECO-WORTHY").
    Server stores JSON in a nullable TEXT column via the new `addColumn()`
    best-effort ALTER (no DB reset); MCP `catalog.add/update` accept it; the
    inverter editor has per-input override rows (blank = inherit).
-2. **DC-DC converter / PV optimizer device kind** (e.g. Bluetti SolarX 4K): `pv±`
-   in, `pv±` out, vin/vout limits + efficiency. Unblocks two real cases: retrofitting
-   existing high-Voc roof arrays onto power stations, and using the spare ECO-WORTHY
-   panel in the Apex 300 demo (project #4) legally.
+2. **DC-DC converter / PV optimizer device kind** — **done in 0.4.0**: new
+   `dc-converter` kind + `dc_converters` catalog (`in±`/`out±` terminals, no internal
+   bond — a wall like a charge controller). `DcConverter` = input window + amps,
+   regulated output window + amps, `max_power_w`, `efficiency`. Strings may
+   terminate at `in±` (destination `{deviceId, input: 0}`); `convertersFeedingTerminal`
+   walks backwards from an inverter MPPT through breakers/busbars/combiners to find
+   the chain, and `transformThroughConverters` presents the array to downstream
+   devices as the regulated output (MPPT on the input side), so high-Voc roof arrays
+   can be retrofitted onto power-station PV inputs. Full CRUD/UI/MCP/BOM support.
 3. **All-in-one units are simulatable today** (documented recipe: inverter row with
    MPPT-shaped PV input + `battery_voltage` bus, plus a $0 built-in battery row on
    `bat±`; expansion packs are just parallel batteries). But nothing groups the two

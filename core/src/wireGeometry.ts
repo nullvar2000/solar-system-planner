@@ -1,6 +1,6 @@
-import { Battery, Connection, Inverter, Panel, PlacedDevice } from './types'
+import { Battery, Connection, DcConverter, Inverter, Panel, PlacedDevice } from './types'
 import { GroupInfo, batteriesForInverter } from './topology'
-import { Electricals, computeGroupElectricals } from './electrical'
+import { Electricals, computeGroupElectricals, transformThroughConverters } from './electrical'
 import { getTerminalPosition } from './terminals'
 
 // Same sampling as ConnectionLine so the drawn curve and the computed
@@ -100,14 +100,16 @@ export interface WireContext {
 }
 
 // The voltage/current a wire carries: a PV-side wire takes its string
-// group's Vmp/A, a battery lead takes the bank nominal voltage.
+// group's Vmp/A, a battery lead takes the bank nominal voltage. Wires on a
+// DC-DC converter's output side carry the transformed electricals.
 export function wireContext(
   connection: Connection,
   devices: PlacedDevice[],
   connections: Connection[],
   groups: GroupInfo[],
   panelByPlacedId: Map<string, Panel>,
-  batteryByPlacedId: Map<string, Battery>
+  batteryByPlacedId: Map<string, Battery>,
+  converterByPlacedId: Map<string, DcConverter> = new Map()
 ): WireContext {
   const refs = endpointRefs(connection, devices)
   if (!refs) return { kind: null, voltageV: null, currentA: null }
@@ -132,6 +134,7 @@ export function wireContext(
   }
 
   const matched = new Set<GroupInfo>()
+  const converted = new Map<GroupInfo, DcConverter>()
   for (const ep of [from, to]) {
     const d = ep.device
     if (d.kind === 'panel') {
@@ -151,6 +154,20 @@ export function wireContext(
           if (g.destination?.deviceId === d.id && g.destination.input === 0) matched.add(g)
         }
       }
+    } else if (d.kind === 'dc-converter') {
+      if (/^in[+-]$/.test(ep.terminal)) {
+        // array-side lead: the raw string electricals
+        for (const g of groups) {
+          if (g.destination?.deviceId === d.id && g.destination.input === 0) matched.add(g)
+        }
+      } else if (/^out[+-]$/.test(ep.terminal)) {
+        const row = converterByPlacedId.get(d.id)
+        for (const g of groups) {
+          if (g.destination?.deviceId !== d.id || g.destination.input !== 0) continue
+          if (row) converted.set(g, row)
+          else matched.add(g)
+        }
+      }
     } else if (d.kind === 'combiner') {
       const slot = /^in(\d+)[+-]$/.exec(ep.terminal)
       for (const g of groups) {
@@ -168,13 +185,14 @@ export function wireContext(
     }
   }
 
-  if (matched.size === 0) return { kind: null, voltageV: null, currentA: null }
+  if (matched.size === 0 && converted.size === 0) return { kind: null, voltageV: null, currentA: null }
   const merged: Electricals = { v: 0, a: 0, w: 0, voc: 0, vocCold: 0 }
-  for (const g of matched) {
-    const e = computeGroupElectricals(g, panelByPlacedId)
+  const fold = (e: Electricals) => {
     merged.v = Math.max(merged.v, e.v)
     merged.a = Math.max(merged.a, e.a)
     merged.w = Math.max(merged.w, e.w)
   }
+  for (const g of matched) fold(computeGroupElectricals(g, panelByPlacedId))
+  for (const [g, row] of converted) fold(transformThroughConverters(computeGroupElectricals(g, panelByPlacedId), [row]))
   return { kind: 'pv', voltageV: merged.v, currentA: merged.a }
 }
