@@ -285,7 +285,12 @@ export interface DesignSummary {
   strings: { group: string; panels: number; series: number; parallel: number; destination: string | null }[]
   shorts: string[]
   warnings: string[]
-  validations: { device: string; model: string; status: string; checks: { label: string; status: string; detail: string }[] }[]
+  validations: {
+    device: string
+    model: string
+    status: string
+    checks: { label: string; status: string; detail: string; issues?: string[] }[]
+  }[]
 }
 
 export function summarize(doc: ProjectConfig, ctx: DesignContext): DesignSummary {
@@ -329,7 +334,7 @@ export function summarize(doc: ProjectConfig, ctx: DesignContext): DesignSummary
       device: deviceShortLabel(d),
       model: `${row.manufacturer} ${row.model}`,
       status: v.status,
-      checks: v.checks.map((c) => ({ label: c.label, status: c.status, detail: c.detail }))
+      checks: v.checks.map((c) => ({ label: c.label, status: c.status, detail: c.detail, ...(c.issues ? { issues: c.issues } : {}) }))
     })
   }
   for (const d of devices.filter((x) => x.kind === 'charge-controller')) {
@@ -341,7 +346,7 @@ export function summarize(doc: ProjectConfig, ctx: DesignContext): DesignSummary
       device: deviceShortLabel(d),
       model: `${row.manufacturer} ${row.model}`,
       status: v.status,
-      checks: v.checks.map((c) => ({ label: c.label, status: c.status, detail: c.detail }))
+      checks: v.checks.map((c) => ({ label: c.label, status: c.status, detail: c.detail, ...(c.issues ? { issues: c.issues } : {}) }))
     })
   }
 

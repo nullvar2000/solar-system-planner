@@ -293,6 +293,25 @@ describe('solar mcp design tools', () => {
     expect(detail).toContain('Vmp 178.9V')
     // the idle second MPPT should be flagged
     expect(s.warnings.some((w: string) => w.includes('MPPT 2'))).toBe(true)
+    expect(invCheck.checks.find((c: { label: string }) => c.label === 'MPPT 1').issues).toBeUndefined()
+  })
+
+  it('surfaces limit reasons in validate issues', async () => {
+    const client = await connectedClient(seeded())
+    const { pid, invDev } = await demoProject(client)
+    // 12 x 35.78V cold-Voc (x1.0875) = 466.9V > the 450V MPPT ceiling
+    const strung = await call(client, 'projects.string', {
+      projectId: pid,
+      destinationDeviceId: invDev,
+      fromCatalog: { refId: 1, count: 12 }
+    })
+    expect(strung.isError).toBe(false)
+
+    const val = await call(client, 'projects.validate', { projectId: pid })
+    const invCheck = val.data.validations.find((v: { device: string }) => v.device === 'INV-1')
+    const mppt = invCheck.checks.find((c: { label: string }) => c.label === 'MPPT 1')
+    expect(mppt.status).toBe('fail')
+    expect(mppt.issues).toContain('Cold Voc 466.9V exceeds the 450V max')
   })
 
   it('is atomic: a failed string leaves the project untouched', async () => {
