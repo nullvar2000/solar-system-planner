@@ -238,6 +238,7 @@ describe('validatePlacedInverter', () => {
     const v = validatePlacedInverter(inverter(), new Map([[0, group([['a']])]]), singlePanelMap())
     expect(v.status).toBe('ok')
     expect(v.checks.find((c) => c.label === 'MPPT 1')?.status).toBe('ok')
+    expect(v.checks.find((c) => c.label === 'MPPT 1')?.issues).toBeUndefined()
     expect(v.checks.find((c) => c.label === 'PV inputs')?.detail).toBe('1 / 2 in use')
   })
 
@@ -257,6 +258,9 @@ describe('validatePlacedInverter', () => {
     )
     expect(v.checks.find((c) => c.label === 'MPPT 1')?.status).toBe('ok')
     expect(v.checks.find((c) => c.label === 'MPPT 2')?.status).toBe('warn')
+    expect(v.checks.find((c) => c.label === 'MPPT 2')?.issues).toEqual([
+      'Array current 23.0A is within 10% of the 25A max'
+    ])
     expect(v.status).toBe('warn')
   })
 
@@ -273,6 +277,9 @@ describe('validatePlacedInverter', () => {
     )
     expect(v.status).toBe('fail')
     expect(v.checks.find((c) => c.label === 'MPPT 1')?.status).toBe('fail')
+    expect(v.checks.find((c) => c.label === 'MPPT 1')?.issues).toEqual([
+      'Cold Voc 145.9V exceeds the 100V max'
+    ])
   })
 
   it('warns when power is within 10% of the rating', () => {
@@ -280,6 +287,9 @@ describe('validatePlacedInverter', () => {
     const v = validatePlacedInverter(inverter(), new Map([[0, group([['a']])]]), panels)
     expect(v.status).toBe('warn')
     expect(v.checks.find((c) => c.label === 'Power')?.status).toBe('warn')
+    expect(v.checks.find((c) => c.label === 'Power')?.issues).toEqual([
+      'Total array power 1400.0W is within 10% of the 1500W max'
+    ])
   })
 
   it('passes with no groups', () => {
@@ -308,6 +318,9 @@ describe('validatePlacedInverter', () => {
       [38.4]
     )
     expect(v.checks.find((c) => c.label === 'Battery bank')?.status).toBe('fail')
+    expect(v.checks.find((c) => c.label === 'Battery bank')?.issues).toEqual([
+      'Battery bank 38.4V deviates 20% from the 48V rating — ±10% allowed'
+    ])
     expect(v.status).toBe('fail')
   })
 
@@ -392,11 +405,17 @@ describe('validatePlacedController', () => {
     )
     expect(v.status).toBe('fail')
     expect(v.checks.find((c) => c.label === 'Charge current')?.status).toBe('fail')
+    expect(v.checks.find((c) => c.label === 'Charge current')?.issues).toEqual([
+      'Array current 16.2A exceeds the 10A max'
+    ])
   })
 
   it('checks battery bank voltage against a fixed-voltage controller', () => {
     const v = validatePlacedController(controller({ battery_v: 24 }), null, new Map(), [48])
     expect(v.checks.find((c) => c.label === 'Battery bank')?.status).toBe('fail')
+    expect(v.checks.find((c) => c.label === 'Battery bank')?.issues).toEqual([
+      'Battery bank 48.0V deviates 100% from the 24V rating — ±10% allowed'
+    ])
     expect(v.status).toBe('fail')
   })
 
