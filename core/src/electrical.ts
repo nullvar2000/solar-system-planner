@@ -80,6 +80,9 @@ export interface MpptCheck {
   label: string
   status: CheckStatus
   detail: string
+  // Human-readable reason(s) why this check is warn/fail (which limit was
+  // hit, measured vs rated). Rendered as a hover popup in SystemStatus.
+  issues?: string[]
 }
 
 export interface InverterValidation {
@@ -96,23 +99,55 @@ export function bankVoltageCheck(targetV: number, bankVoltages: number[]): MpptC
   const v = Math.max(...bankVoltages)
   const deviation = Math.abs(v - target) / target
   const status: CheckStatus = deviation > 0.1 ? 'fail' : deviation > 0.05 ? 'warn' : 'ok'
+  const pct = (deviation * 100).toFixed(0)
+  const issues =
+    status === 'fail'
+      ? [`Battery bank ${v.toFixed(1)}V deviates ${pct}% from the ${target}V rating — ±10% allowed`]
+      : status === 'warn'
+        ? [`Battery bank ${v.toFixed(1)}V is ${pct}% off the ${target}V rating — nearing the ±10% limit`]
+        : undefined
   return {
     label: 'Battery bank',
     status,
-    detail: `${v.toFixed(1)}V bank vs ${target}V inverter (±10%)`
+    detail: `${v.toFixed(1)}V bank vs ${target}V inverter (±10%)`,
+    ...(issues ? { issues } : {})
   }
 }
 
 const WARN_MARGIN = 0.9
 
-function upperLimitCheck(label: string, value: number, limit: number, unit: string): MpptCheck {
+function upperLimitCheck(
+  label: string,
+  value: number,
+  limit: number,
+  unit: string,
+  valueName = label
+): MpptCheck {
   const status: CheckStatus = value > limit ? 'fail' : value > WARN_MARGIN * limit ? 'warn' : 'ok'
-  return { label, status, detail: `${value.toFixed(1)}${unit} / max ${limit}${unit}` }
+  const issues =
+    status === 'fail'
+      ? [`${valueName} ${value.toFixed(1)}${unit} exceeds the ${limit}${unit} max`]
+      : status === 'warn'
+        ? [`${valueName} ${value.toFixed(1)}${unit} is within 10% of the ${limit}${unit} max`]
+        : undefined
+  return { label, status, detail: `${value.toFixed(1)}${unit} / max ${limit}${unit}`, ...(issues ? { issues } : {}) }
 }
 
-function lowerLimitCheck(label: string, value: number, limit: number, unit: string): MpptCheck {
+function lowerLimitCheck(
+  label: string,
+  value: number,
+  limit: number,
+  unit: string,
+  valueName = label
+): MpptCheck {
   const status: CheckStatus = value < limit ? 'fail' : value < limit / WARN_MARGIN ? 'warn' : 'ok'
-  return { label, status, detail: `${value.toFixed(1)}${unit} / min ${limit}${unit}` }
+  const issues =
+    status === 'fail'
+      ? [`${valueName} ${value.toFixed(1)}${unit} is below the ${limit}${unit} min`]
+      : status === 'warn'
+        ? [`${valueName} ${value.toFixed(1)}${unit} is within 10% of the ${limit}${unit} min`]
+        : undefined
+  return { label, status, detail: `${value.toFixed(1)}${unit} / min ${limit}${unit}`, ...(issues ? { issues } : {}) }
 }
 
 // Copper DC resistance at 20°C, ohms per 1000 ft, thinnest to thickest.
@@ -220,26 +255,28 @@ export function validatePlacedInverter(
     if (!group) continue
     const e = computeGroupElectricals(group, panels)
     totalW += e.w
-    const voc = upperLimitCheck(`Voc (cold ${COLD_TEMP_C}°C)`, e.vocCold, inverter.mppt_max_v, 'V')
+    const voc = upperLimitCheck(`Voc (cold ${COLD_TEMP_C}°C)`, e.vocCold, inverter.mppt_max_v, 'V', 'Cold Voc')
     const vmp = lowerLimitCheck('Vmp', e.v, inverter.mppt_min_v, 'V')
-    const amp = upperLimitCheck('Current', e.a, inverter.max_input_a, 'A')
+    const amp = upperLimitCheck('Current', e.a, inverter.max_input_a, 'A', 'Array current')
     const statuses = [voc.status, vmp.status, amp.status]
     const inputStatus: CheckStatus = statuses.includes('fail')
       ? 'fail'
       : statuses.includes('warn')
         ? 'warn'
         : 'ok'
+    const issues = [voc.issues, vmp.issues, amp.issues].flat().filter((s): s is string => !!s)
     checks.push({
       label: `MPPT ${i + 1}`,
       status: inputStatus,
-      detail: `Voc ${e.vocCold.toFixed(1)}V · Vmp ${e.v.toFixed(1)}V · ${e.a.toFixed(1)}A`
+      detail: `Voc ${e.vocCold.toFixed(1)}V · Vmp ${e.v.toFixed(1)}V · ${e.a.toFixed(1)}A`,
+      ...(issues.length ? { issues } : {})
     })
   }
 
   // Battery-only inverters (no built-in charge controller): max_power_w is
   // the AC output rating, not a PV limit, so the PV-side checks are skipped.
   if (n > 0) {
-    checks.push(upperLimitCheck('Power', totalW, inverter.max_power_w, 'W'))
+    checks.push(upperLimitCheck('Power', totalW, inverter.max_power_w, 'W', 'Total array power'))
     checks.push({
       label: 'PV inputs',
       status: 'ok',
@@ -278,8 +315,8 @@ export function validatePlacedController(
       status: 'ok',
       detail: `Voc ${e.vocCold.toFixed(1)}V · Vmp ${e.v.toFixed(1)}V · ${e.a.toFixed(1)}A`
     })
-    checks.push(upperLimitCheck(`Voc (cold ${COLD_TEMP_C}°C)`, e.vocCold, controller.max_pv_v, 'V'))
-    checks.push(upperLimitCheck('Charge current', e.a, controller.max_charge_a, 'A'))
+    checks.push(upperLimitCheck(`Voc (cold ${COLD_TEMP_C}°C)`, e.vocCold, controller.max_pv_v, 'V', 'Cold Voc'))
+    checks.push(upperLimitCheck('Charge current', e.a, controller.max_charge_a, 'A', 'Array current'))
   }
 
   if (controller.battery_v > 0) {

@@ -141,12 +141,29 @@ export function SystemStatus() {
               </div>
               <ul className="space-y-1">
                 {validation.checks.map((c) => (
-                  <li key={c.label} className="flex items-center gap-2 bg-white rounded px-2 py-1">
+                  <li
+                    key={c.label}
+                    className={`relative group flex items-center gap-2 bg-white rounded px-2 py-1 ${
+                      c.status !== 'ok' ? 'cursor-help' : ''
+                    }`}
+                  >
                     <span className={`w-2 h-2 rounded-full shrink-0 ${STATUS_STYLES[c.status].dot}`} />
                     <div className="min-w-0">
                       <p className="text-xs font-medium text-gray-700">{c.label}</p>
                       <p className="text-xs font-mono text-gray-500">{c.detail}</p>
                     </div>
+                    {c.status !== 'ok' && (
+                      <div
+                        role="tooltip"
+                        className="pointer-events-none absolute left-2 right-2 top-full z-30 mt-1 hidden rounded bg-gray-900 px-2.5 py-1.5 text-xs leading-snug text-white shadow-lg group-hover:block"
+                      >
+                        <ul className="list-disc space-y-1 pl-4">
+                          {(c.issues ?? [c.detail]).map((msg) => (
+                            <li key={msg}>{msg}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>
