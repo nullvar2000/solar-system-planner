@@ -9,6 +9,7 @@ import {
   ChargeController,
   Connection,
   DeviceKind,
+  DcConverter,
   Inverter,
   Panel,
   PlacedDevice,
@@ -16,6 +17,7 @@ import {
   SCALE,
   DEVICE_SIZES,
   batteriesForInverter,
+  buildInverterInputs,
   canConnect,
   combinerWidth,
   deviceShortLabel,
@@ -28,6 +30,7 @@ import {
   terminalCapacity,
   terminalWireCount,
   validatePlacedController,
+  validatePlacedDcConverter,
   validatePlacedInverter
 } from '@solar/core'
 
@@ -35,6 +38,7 @@ export interface DesignContext {
   panels: Panel[]
   inverters: Inverter[]
   controllers: ChargeController[]
+  converters: DcConverter[]
   batteries: Battery[]
 }
 
@@ -109,8 +113,12 @@ export function applyPlacement(
   ctx: DesignContext,
   opts: { x?: number; y?: number; combinerInputs?: number } = {}
 ): { ok: true; device: PlacedDevice } | { ok: false; errors: string[] } {
-  if (kind === 'panel' || kind === 'inverter' || kind === 'charge-controller') {
-    const pool = kind === 'panel' ? ctx.panels : kind === 'inverter' ? ctx.inverters : ctx.controllers
+  if (kind === 'panel' || kind === 'inverter' || kind === 'charge-controller' || kind === 'dc-converter') {
+    const pool =
+      kind === 'panel' ? ctx.panels
+      : kind === 'inverter' ? ctx.inverters
+      : kind === 'charge-controller' ? ctx.controllers
+      : ctx.converters
     if (!pool.some((c) => c.id === refId)) {
       return resultError([`refId ${refId} is not a known ${kind} catalog id — pick one from catalog.list first`])
     }
@@ -209,9 +217,9 @@ export interface StringArgs {
 }
 
 // The sugar verb: wire panels in series and terminate the string at an
-// inverter MPPT input or a charge controller's PV input. Panels are either
-// already-placed device ids or {refId, count} to place first. Atomic: if any
-// leg fails the doc is untouched.
+// inverter MPPT input, a charge controller's PV input, or a DC-DC converter's
+// input. Panels are either already-placed device ids or {refId, count} to
+// place first. Atomic: if any leg fails the doc is untouched.
 export function applyString(
   doc: ProjectConfig,
   args: StringArgs,
@@ -219,8 +227,10 @@ export function applyString(
 ): { ok: true; placedIds: string[]; connectionIds: string[] } | { ok: false; errors: string[] } {
   const dest = doc.devices.find((d) => d.id === args.destinationDeviceId)
   if (!dest) return resultError([`no device ${args.destinationDeviceId} in this project`])
-  if (dest.kind !== 'inverter' && dest.kind !== 'charge-controller') {
-    return resultError([`string destination must be an inverter or charge controller, not ${dest.kind}`])
+  if (dest.kind !== 'inverter' && dest.kind !== 'charge-controller' && dest.kind !== 'dc-converter') {
+    return resultError([
+      `string destination must be an inverter, charge controller or DC-DC converter, not ${dest.kind}`
+    ])
   }
 
   const work: ProjectConfig = JSON.parse(JSON.stringify(doc))
@@ -252,7 +262,8 @@ export function applyString(
     .sort((a, b) => a.y - b.y || a.x - b.x)
 
   const input = args.input ?? 0
-  const destSuffix = dest.kind === 'charge-controller' ? 'pv' : `pv${input}`
+  const destSuffix =
+    dest.kind === 'charge-controller' ? 'pv' : dest.kind === 'dc-converter' ? 'in' : `pv${input}`
   const destTerminals = terminalsOf(dest, ctx)
   if (!destTerminals.includes(`${destSuffix}+`) || !destTerminals.includes(`${destSuffix}-`)) {
     return resultError([
@@ -301,7 +312,12 @@ export function summarize(doc: ProjectConfig, ctx: DesignContext): DesignSummary
 
   const labelOf = (refId: number | null, kind: DeviceKind): string | null => {
     const pool: { id: number; manufacturer: string; model: string }[] =
-      kind === 'panel' ? ctx.panels : kind === 'inverter' ? ctx.inverters : kind === 'charge-controller' ? ctx.controllers : kind === 'battery' ? ctx.batteries : []
+      kind === 'panel' ? ctx.panels
+      : kind === 'inverter' ? ctx.inverters
+      : kind === 'charge-controller' ? ctx.controllers
+      : kind === 'dc-converter' ? ctx.converters
+      : kind === 'battery' ? ctx.batteries
+      : []
     const row = pool.find((p) => p.id === refId)
     return row ? `${row.manufacturer} ${row.model}` : null
   }
@@ -310,7 +326,10 @@ export function summarize(doc: ProjectConfig, ctx: DesignContext): DesignSummary
     if (!g.destination) return null
     const d = byId.get(g.destination.deviceId)
     if (!d) return null
-    const inputLabel = d.kind === 'charge-controller' ? 'PV in' : `MPPT ${g.destination.input + 1}`
+    const inputLabel =
+      d.kind === 'charge-controller' ? 'PV in'
+      : d.kind === 'dc-converter' ? 'in'
+      : `MPPT ${g.destination.input + 1}`
     return `${deviceShortLabel(d)} · ${inputLabel}`
   }
 
@@ -327,9 +346,8 @@ export function summarize(doc: ProjectConfig, ctx: DesignContext): DesignSummary
   for (const d of devices.filter((x) => x.kind === 'inverter')) {
     const row = ctx.inverters.find((i) => i.id === d.refId)
     if (!row) continue
-    const groupsByInput = new Map<number, (typeof groups)[number]>()
-    for (const g of groups) if (g.destination?.deviceId === d.id && g.destination) groupsByInput.set(g.destination.input, g)
-    const v = validatePlacedInverter(row, groupsByInput, panelsById, bankVoltagesFor(d.id))
+    const { groupsByInput, convertersByInput } = buildInverterInputs(d, row, groups, devices, connections, ctx.converters)
+    const v = validatePlacedInverter(row, groupsByInput, panelsById, bankVoltagesFor(d.id), convertersByInput)
     validations.push({
       device: deviceShortLabel(d),
       model: `${row.manufacturer} ${row.model}`,
@@ -342,6 +360,18 @@ export function summarize(doc: ProjectConfig, ctx: DesignContext): DesignSummary
     if (!row) continue
     const group = groups.find((g) => g.destination?.deviceId === d.id) ?? null
     const v = validatePlacedController(row, group, panelsById, bankVoltagesFor(d.id))
+    validations.push({
+      device: deviceShortLabel(d),
+      model: `${row.manufacturer} ${row.model}`,
+      status: v.status,
+      checks: v.checks.map((c) => ({ label: c.label, status: c.status, detail: c.detail, ...(c.issues ? { issues: c.issues } : {}) }))
+    })
+  }
+  for (const d of devices.filter((x) => x.kind === 'dc-converter')) {
+    const row = ctx.converters.find((c) => c.id === d.refId)
+    if (!row) continue
+    const group = groups.find((g) => g.destination?.deviceId === d.id) ?? null
+    const v = validatePlacedDcConverter(row, group, panelsById)
     validations.push({
       device: deviceShortLabel(d),
       model: `${row.manufacturer} ${row.model}`,

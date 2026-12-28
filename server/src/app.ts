@@ -10,6 +10,7 @@ import { panelRoutes } from './routes/panels.js'
 import { inverterRoutes } from './routes/inverters.js'
 import { batteryRoutes } from './routes/batteries.js'
 import { chargeControllerRoutes } from './routes/chargeControllers.js'
+import { dcConverterRoutes } from './routes/dcConverters.js'
 import { manufacturerRoutes } from './routes/manufacturers.js'
 import { projectRoutes } from './routes/projects.js'
 import { mcpRoutes } from './mcpRoutes.js'
@@ -43,6 +44,7 @@ app.register(panelRoutes, { prefix: '/api/panels' })
 app.register(inverterRoutes, { prefix: '/api/inverters' })
 app.register(batteryRoutes, { prefix: '/api/batteries' })
 app.register(chargeControllerRoutes, { prefix: '/api/charge-controllers' })
+app.register(dcConverterRoutes, { prefix: '/api/dc-converters' })
 app.register(manufacturerRoutes, { prefix: '/api/manufacturers' })
 app.register(projectRoutes, { prefix: '/api/projects' })
 await app.register(mcpRoutes)

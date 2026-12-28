@@ -12,6 +12,7 @@ class FakeApi implements ApiClient {
     '/inverters': [],
     '/batteries': [],
     '/charge-controllers': [],
+    '/dc-converters': [],
     '/projects': []
   }
   private nextId = 100
@@ -356,6 +357,83 @@ describe('solar mcp design tools', () => {
     expect(res.isError).toBe(true)
     expect(res.text).toContain('has no terminal "pv5+"')
     expect(res.text).toContain('pv1-')
+  })
+
+  it('routes a high-Voc array through a DC-DC converter into a low-V MPPT', async () => {
+    const api = seeded()
+    await api.send('/dc-converters', 'POST', {
+      id: 7,
+      manufacturer: 'Generic',
+      model: 'Step-down 4000W',
+      min_input_v: 30,
+      max_input_v: 300,
+      max_input_a: 20,
+      output_min_v: 45,
+      output_max_v: 60,
+      max_output_a: 60,
+      max_power_w: 4000,
+      efficiency: 0.96,
+      price: 350
+    })
+    await api.send('/inverters', 'POST', {
+      id: 8,
+      manufacturer: 'PowerStation',
+      model: '60V PV in',
+      mppt_min_v: 12,
+      mppt_max_v: 70,
+      max_input_a: 60,
+      max_power_w: 3000,
+      max_pv_inputs: 1,
+      battery_voltage: 0,
+      price: 1000
+    })
+    const client = await connectedClient(api)
+
+    const proj = await call(client, 'projects.create', { name: 'converter demo' })
+    const pid = proj.data.id
+    const inv = await call(client, 'projects.place', { projectId: pid, kind: 'inverter', refId: 8 })
+    const conv = await call(client, 'projects.place', { projectId: pid, kind: 'dc-converter', refId: 7 })
+    const convDev = conv.data.placed.id
+
+    // 6-panel 6S string terminates at the converter input (high-V side)
+    const strung = await call(client, 'projects.string', {
+      projectId: pid,
+      destinationDeviceId: convDev,
+      fromCatalog: { refId: 1, count: 6 }
+    })
+    expect(strung.isError).toBe(false)
+    expect(strung.data.summary.strings[0].destination).toBe('DCDC-2 · in')
+
+    // converter output feeds the power station's low-V MPPT
+    const w1 = await call(client, 'projects.wire', {
+      projectId: pid,
+      from: { deviceId: convDev, terminal: 'out+' },
+      to: { deviceId: inv.data.placed.id, terminal: 'pv0+' }
+    })
+    expect(w1.isError).toBe(false)
+    const w2 = await call(client, 'projects.wire', {
+      projectId: pid,
+      from: { deviceId: convDev, terminal: 'out-' },
+      to: { deviceId: inv.data.placed.id, terminal: 'pv0-' }
+    })
+    expect(w2.isError).toBe(false)
+
+    const val = await call(client, 'projects.validate', { projectId: pid })
+
+    // The converter validates its own input window and reports its output spec.
+    const convCheck = val.data.validations.find((v: { device: string }) => v.device === 'DCDC-2')
+    expect(convCheck.status).toBe('ok')
+    expect(convCheck.checks.find((c: { label: string }) => c.label === 'Voc (cold -10°C)').detail)
+      .toContain('233.5V')
+
+    // The inverter sees the transformed electricals: regulated 60V bus,
+    // W_out(2700.8 × 0.96) / 60V = 43.2A — not the raw 179V / 15.1A string.
+    const invCheck = val.data.validations.find((v: { device: string }) => v.device === 'INV-1')
+    expect(invCheck.status).toBe('ok')
+    const mppt = invCheck.checks.find((c: { label: string }) => c.label === 'MPPT 1')
+    expect(mppt.detail).toContain('Voc 60.0V')
+    expect(mppt.detail).toContain('43.2A')
+    expect(mppt.detail).toContain('via Step-down 4000W')
   })
 
   it('unwire and remove keep the document consistent', async () => {

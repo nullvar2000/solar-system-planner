@@ -47,7 +47,12 @@ export function ElectricalReadout() {
                     Group {i + 1}
                     {g.destination && inv && (
                       <span className="ml-1 text-xs font-normal text-blue-600">
-                        → {deviceShortLabel(inv)} · MPPT {g.destination.input + 1}
+                        → {deviceShortLabel(inv)} ·{' '}
+                        {inv.kind === 'charge-controller'
+                          ? 'PV in'
+                          : inv.kind === 'dc-converter'
+                            ? 'in'
+                            : `MPPT ${g.destination.input + 1}`}
                       </span>
                     )}
                   </p>

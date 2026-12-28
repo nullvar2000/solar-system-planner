@@ -4,6 +4,7 @@ import { usePanelStore } from '../../store/panels'
 import { useInverterStore } from '../../store/inverters'
 import { useBatteryStore } from '../../store/batteries'
 import { useChargeControllerStore } from '../../store/chargeControllers'
+import { useDcConverterStore } from '../../store/dcConverters'
 import { useProjectStore } from '../../store/projects'
 import { computeBom } from '@solar/core'
 
@@ -16,11 +17,12 @@ export function PrintBom() {
   const { inverters } = useInverterStore()
   const { batteries } = useBatteryStore()
   const { controllers } = useChargeControllerStore()
+  const { converters } = useDcConverterStore()
   const { projectName } = useProjectStore()
 
   const { rows, total } = useMemo(
-    () => computeBom(devices, panels, inverters, batteries, controllers),
-    [devices, panels, inverters, batteries, controllers]
+    () => computeBom(devices, panels, inverters, batteries, controllers, converters),
+    [devices, panels, inverters, batteries, controllers, converters]
   )
 
   return (

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   bankVoltageCheck,
+  buildInverterInputs,
   calculateWireGauge,
   cellTemp,
   computeArrayElectricals,
@@ -9,11 +10,14 @@ import {
   deratingFactor,
   estimateProduction,
   panelMap,
+  transformThroughConverters,
   validatePlacedController,
+  validatePlacedDcConverter,
   validatePlacedInverter
 } from './electrical'
+import { findStrings } from './topology'
 import type { GroupInfo } from './topology'
-import type { ChargeController, Inverter, Panel, PlacedDevice } from './types'
+import type { ChargeController, DcConverter, Inverter, Panel, PlacedDevice } from './types'
 
 const makePanel = (id: number, over: Partial<Panel> = {}): Panel => ({
   id,
@@ -466,5 +470,165 @@ describe('validatePlacedController', () => {
     const v = validatePlacedController(controller(), null, new Map(), [48])
     expect(v.checks.find((c) => c.label === 'Battery bank')).toBeUndefined()
     expect(v.status).toBe('warn') // PV input not connected
+  })
+})
+
+const converter = (over: Partial<DcConverter> = {}): DcConverter => ({
+  id: 1,
+  manufacturer: 'M',
+  model: 'Buck-60',
+  min_input_v: 20,
+  max_input_v: 250,
+  max_input_a: 20,
+  output_min_v: 55,
+  output_max_v: 60,
+  max_output_a: 50,
+  max_power_w: 3000,
+  efficiency: 0.95,
+  price: 150,
+  ...over
+})
+
+describe('transformThroughConverters', () => {
+  const raw = { v: 200, a: 10, w: 2000, voc: 240, vocCold: 260 }
+
+  it('collapses the array to the regulated output window with losses', () => {
+    const e = transformThroughConverters(raw, [converter()])
+    expect(e.v).toBe(60)
+    expect(e.vocCold).toBe(60)
+    expect(e.w).toBeCloseTo(1900)
+    expect(e.a).toBeCloseTo(1900 / 60)
+  })
+
+  it('applies efficiency once for parallel same-model boxes, chained across models', () => {
+    const parallel = transformThroughConverters(raw, [converter(), converter()])
+    expect(parallel.w).toBeCloseTo(1900)
+    const stacked = transformThroughConverters(raw, [converter(), converter({ id: 2, efficiency: 0.9 })])
+    expect(stacked.w).toBeCloseTo(2000 * 0.95 * 0.9)
+    // closest to the destination regulates the output
+    expect(transformThroughConverters(raw, [converter({ id: 3, output_max_v: 48 })]).v).toBe(48)
+  })
+
+  it('is identity with no converters', () => {
+    expect(transformThroughConverters(raw, [])).toBe(raw)
+  })
+})
+
+describe('validatePlacedDcConverter', () => {
+  const panels4S = () =>
+    new Map<string, Panel>([
+      ['a', makePanel(1)],
+      ['b', makePanel(1)],
+      ['c', makePanel(1)],
+      ['d', makePanel(1)]
+    ])
+
+  it('warns when no string feeds the input', () => {
+    const v = validatePlacedDcConverter(converter(), null, new Map())
+    expect(v.status).toBe('warn')
+    expect(v.checks.find((c) => c.label === 'Array input')?.detail).toBe('no string connected')
+  })
+
+  it('passes a compliant 4S array and reports the output window', () => {
+    const v = validatePlacedDcConverter(converter(), group([['a', 'b', 'c', 'd']]), panels4S())
+    expect(v.status).toBe('ok')
+    // Voc 4×44×1.105 = 194.5V, 799.2W in → 759.2/60 = 12.7A out
+    expect(v.checks.find((c) => c.label === 'Voc (cold -10°C)')?.detail).toContain('194.5V')
+    expect(v.checks.find((c) => c.label === 'Output current')?.detail).toContain('12.7A')
+    expect(v.checks.find((c) => c.label === 'Output')?.detail).toBe('55–60V · 50A · η 95%')
+  })
+
+  it('fails a 7S array whose cold Voc blows the input window', () => {
+    const panels7S = new Map<string, Panel>()
+    for (let i = 0; i < 7; i++) panels7S.set(`p${i}`, makePanel(1))
+    const v = validatePlacedDcConverter(
+      converter(),
+      group([['p0', 'p1', 'p2', 'p3', 'p4', 'p5', 'p6']]),
+      panels7S
+    )
+    const voc = v.checks.find((c) => c.label === 'Voc (cold -10°C)')!
+    expect(voc.status).toBe('fail')
+    expect(voc.issues).toEqual(['Cold Voc 340.3V exceeds the 250V max'])
+    expect(v.status).toBe('fail')
+  })
+})
+
+describe('validatePlacedInverter through converters', () => {
+  const lowVInverter = inverter({
+    mppt_min_v: 12,
+    mppt_max_v: 80,
+    max_input_a: 30,
+    max_power_w: 1500,
+    max_pv_inputs: 1
+  })
+  const panels = new Map<string, Panel>([
+    ['a', makePanel(1)],
+    ['b', makePanel(1)],
+    ['c', makePanel(1)],
+    ['d', makePanel(1)]
+  ])
+
+  it('checks the transformed electricals and names the converter', () => {
+    const v = validatePlacedInverter(
+      lowVInverter,
+      new Map([[0, group([['a', 'b', 'c', 'd']])]]),
+      panels,
+      [],
+      new Map([[0, [converter()]]])
+    )
+    const mppt = v.checks.find((c) => c.label === 'MPPT 1')!
+    expect(mppt.status).toBe('ok')
+    // 799.2W × 0.95 / 60V = 12.7A — not the raw 5.4A at 148V
+    expect(mppt.detail).toContain('Voc 60.0V')
+    expect(mppt.detail).toContain('12.7A')
+    expect(mppt.detail).toContain('(via Buck-60)')
+  })
+
+  it('flags a converter output above the input ceiling', () => {
+    const v = validatePlacedInverter(
+      inverter({ mppt_min_v: 12, mppt_max_v: 55, max_input_a: 30, max_power_w: 1500, max_pv_inputs: 1 }),
+      new Map([[0, group([['a', 'b', 'c', 'd']])]]),
+      panels,
+      [],
+      new Map([[0, [converter()]]])
+    )
+    const mppt = v.checks.find((c) => c.label === 'MPPT 1')!
+    expect(mppt.status).toBe('fail')
+    expect(mppt.issues).toContain('Converter output Voc 60.0V exceeds the 55V max')
+  })
+})
+
+describe('buildInverterInputs', () => {
+  const inverterPlaced: PlacedDevice = { id: 'inv1', kind: 'inverter', refId: 1, x: 0, y: 0, width: 140, height: 100 }
+  const converterPlaced: PlacedDevice = { id: 'd1', kind: 'dc-converter', refId: 7, x: 0, y: 0, width: 110, height: 70 }
+
+  it('routes a converter-fed MPPT to the upstream group and its catalog row', () => {
+    const devices = [
+      inverterPlaced,
+      converterPlaced,
+      panelDevice('p1', 1),
+      panelDevice('p2', 1)
+    ]
+    const connections = [
+      { id: 'c1', fromDeviceId: 'p1', fromTerminal: '-', toDeviceId: 'p2', toTerminal: '+' },
+      { id: 'c2', fromDeviceId: 'p1', fromTerminal: '+', toDeviceId: 'd1', toTerminal: 'in+' },
+      { id: 'c3', fromDeviceId: 'p2', fromTerminal: '-', toDeviceId: 'd1', toTerminal: 'in-' },
+      { id: 'c4', fromDeviceId: 'd1', fromTerminal: 'out+', toDeviceId: 'inv1', toTerminal: 'pv0+' },
+      { id: 'c5', fromDeviceId: 'd1', fromTerminal: 'out-', toDeviceId: 'inv1', toTerminal: 'pv0-' }
+    ]
+    const groups = findStrings(devices, connections)
+    expect(groups).toHaveLength(1)
+    expect(groups[0].destination).toEqual({ deviceId: 'd1', input: 0 })
+
+    const { groupsByInput, convertersByInput } = buildInverterInputs(
+      inverterPlaced,
+      inverter(),
+      groups,
+      devices,
+      connections,
+      [converter({ id: 7 })]
+    )
+    expect(groupsByInput.get(0)?.panelIds.sort()).toEqual(['p1', 'p2'])
+    expect(convertersByInput.get(0)).toEqual([converter({ id: 7 })])
   })
 })

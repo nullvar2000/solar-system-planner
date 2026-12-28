@@ -4,11 +4,14 @@ import { usePanelStore } from '../../store/panels'
 import { useInverterStore } from '../../store/inverters'
 import { useBatteryStore } from '../../store/batteries'
 import { useChargeControllerStore } from '../../store/chargeControllers'
+import { useDcConverterStore } from '../../store/dcConverters'
 import { findStrings, batteriesForInverter, deviceShortLabel } from '@solar/core'
 import {
   panelMap,
+  buildInverterInputs,
   validatePlacedInverter,
   validatePlacedController,
+  validatePlacedDcConverter,
   COLD_TEMP_C,
   type CheckStatus
 } from '@solar/core'
@@ -29,9 +32,11 @@ export function SystemStatus() {
   const { inverters } = useInverterStore()
   const { batteries } = useBatteryStore()
   const { controllers } = useChargeControllerStore()
+  const { converters } = useDcConverterStore()
 
   const placedInverters = devices.filter((d) => d.kind === 'inverter')
   const placedControllers = devices.filter((d) => d.kind === 'charge-controller')
+  const placedConverters = devices.filter((d) => d.kind === 'dc-converter')
   const groups = useMemo(
     () => findStrings(devices, connections),
     [devices, connections]
@@ -41,7 +46,7 @@ export function SystemStatus() {
     [devices, panels]
   )
 
-  if (placedInverters.length === 0 && placedControllers.length === 0) {
+  if (placedInverters.length === 0 && placedControllers.length === 0 && placedConverters.length === 0) {
     return (
       <div>
         <h2 className="text-sm font-semibold text-gray-500 uppercase mb-3">System Status</h2>
@@ -63,19 +68,22 @@ export function SystemStatus() {
     const inverter =
       placed.refId !== null ? inverters.find((i) => i.id === placed.refId) ?? null : null
     if (!inverter) return { placed, validation: null }
-    const groupsByInput = new Map<number, (typeof groups)[number]>()
-    for (const g of groups) {
-      if (g.destination?.deviceId === placed.id) {
-        groupsByInput.set(g.destination.input, g)
-      }
-    }
+    const { groupsByInput, convertersByInput } = buildInverterInputs(
+      placed,
+      inverter,
+      groups,
+      devices,
+      connections,
+      converters
+    )
     return {
       placed,
       validation: validatePlacedInverter(
         inverter,
         groupsByInput,
         panelByPlacedId,
-        bankVoltagesFor(placed.id)
+        bankVoltagesFor(placed.id),
+        convertersByInput
       )
     }
   })
@@ -96,7 +104,18 @@ export function SystemStatus() {
     }
   })
 
-  const allValidations = [...validations, ...controllerValidations]
+  const converterValidations = placedConverters.map((placed) => {
+    const converter =
+      placed.refId !== null ? converters.find((c) => c.id === placed.refId) ?? null : null
+    if (!converter) return { placed, validation: null }
+    const group = groups.find((g) => g.destination?.deviceId === placed.id) ?? null
+    return {
+      placed,
+      validation: validatePlacedDcConverter(converter, group, panelByPlacedId)
+    }
+  })
+
+  const allValidations = [...validations, ...controllerValidations, ...converterValidations]
 
   const overall = worstStatus(
     allValidations.map((v) => v.validation).filter((v) => v !== null).map((v) => v.status)
@@ -116,7 +135,9 @@ export function SystemStatus() {
                 ? inverters.find((i) => i.id === placed.refId) ?? null
                 : placed.kind === 'charge-controller'
                   ? controllers.find((c) => c.id === placed.refId) ?? null
-                  : null
+                  : placed.kind === 'dc-converter'
+                    ? converters.find((c) => c.id === placed.refId) ?? null
+                    : null
               : null
           if (!validation || !catalogModel) {
             return (

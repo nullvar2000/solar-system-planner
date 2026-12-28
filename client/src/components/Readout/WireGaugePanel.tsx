@@ -3,6 +3,7 @@ import { useCanvasStore } from '../../store/canvas'
 import { usePanelStore } from '../../store/panels'
 import { useInverterStore } from '../../store/inverters'
 import { useBatteryStore } from '../../store/batteries'
+import { useDcConverterStore } from '../../store/dcConverters'
 import { findStrings, deviceShortLabel } from '@solar/core'
 import { panelMap, calculateWireGauge } from '@solar/core'
 import {
@@ -11,7 +12,7 @@ import {
   hasManualLength,
   wireContext
 } from '@solar/core'
-import type { Battery } from '@solar/core'
+import type { Battery, DcConverter } from '@solar/core'
 
 // Contextual: shown only while a wire is selected. The arbitrary-input
 // calculator lives under Tools → Wire Gauge Calculator.
@@ -21,6 +22,7 @@ export function WireGaugePanel() {
   const { panels } = usePanelStore()
   const { inverters } = useInverterStore()
   const { batteries } = useBatteryStore()
+  const { converters } = useDcConverterStore()
 
   const selected = connections.find((c) => c.id === selectedConnectionId) ?? null
 
@@ -42,13 +44,31 @@ export function WireGaugePanel() {
     }
     return map
   }, [devices, batteries])
+  const converterByPlacedId = useMemo(() => {
+    const byId = new Map(converters.map((c) => [c.id, c]))
+    const map = new Map<string, DcConverter>()
+    for (const placed of devices) {
+      if (placed.kind !== 'dc-converter' || placed.refId === null) continue
+      const c = byId.get(placed.refId)
+      if (c) map.set(placed.id, c)
+    }
+    return map
+  }, [devices, converters])
   const deviceById = useMemo(() => new Map(devices.map((d) => [d.id, d])), [devices])
 
   if (!selected) return null
 
   const autoFt = bezierLengthFt(selected, devices, inverters, pxPerFt)
   const effFt = effectiveLengthFt(selected, devices, inverters, pxPerFt)
-  const context = wireContext(selected, devices, connections, groups, panelByPlacedId, batteryByPlacedId)
+  const context = wireContext(
+    selected,
+    devices,
+    connections,
+    groups,
+    panelByPlacedId,
+    batteryByPlacedId,
+    converterByPlacedId
+  )
   const suggestion =
     effFt !== null && context.voltageV && context.currentA
       ? calculateWireGauge(context.currentA, effFt, context.voltageV)

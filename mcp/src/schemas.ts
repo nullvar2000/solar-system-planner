@@ -60,11 +60,26 @@ export const controllerSchema = z.object({
   price: z.number().min(0).default(0)
 })
 
+export const dcConverterSchema = z.object({
+  manufacturer: z.string().min(1),
+  model: z.string().min(1),
+  min_input_v: z.number().min(0),
+  max_input_v: z.number().positive(),
+  max_input_a: z.number().positive(),
+  output_min_v: z.number().min(0),
+  output_max_v: z.number().positive(),
+  max_output_a: z.number().positive(),
+  max_power_w: z.number().positive(),
+  efficiency: z.number().min(0.5).max(1).default(0.95),
+  price: z.number().min(0).default(0)
+})
+
 export const specsByKind = {
   panel: panelSchema,
   inverter: inverterSchema,
   battery: batterySchema,
-  'charge-controller': controllerSchema
+  'charge-controller': controllerSchema,
+  'dc-converter': dcConverterSchema
 } as const
 
 export const similarQuerySchema = z.object({

@@ -2,7 +2,7 @@ import { FastifyInstance } from 'fastify'
 import { db } from '../db.js'
 
 // Tier 1 manufacturer vocabulary: the distinct manufacturer names currently in
-// use across the four catalog tables. Derived (no own table) so it auto-seeds,
+// use across the catalog tables. Derived (no own table) so it auto-seeds,
 // grows as products are added, and self-cleans when a name stops being used.
 export async function manufacturerRoutes(app: FastifyInstance) {
   app.get('/', async () => {
@@ -13,6 +13,7 @@ export async function manufacturerRoutes(app: FastifyInstance) {
            UNION ALL SELECT manufacturer FROM inverters
            UNION ALL SELECT manufacturer FROM batteries
            UNION ALL SELECT manufacturer FROM charge_controllers
+           UNION ALL SELECT manufacturer FROM dc_converters
          )
          ORDER BY manufacturer`
       )

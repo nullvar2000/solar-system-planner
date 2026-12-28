@@ -73,6 +73,13 @@ export function findSimilar(kind: Kind, query: SimilarQuery, rows: Row[]): Simil
         reasons.push(`max_charge_a ${a}A within 10% of ${query.max_charge_a}A (type ${row.type})`)
       }
     }
+    if (kind === 'dc-converter' && query.max_power_w !== undefined) {
+      const w = num(row, 'max_power_w')
+      if (w !== undefined && close(w, query.max_power_w, 0.1)) {
+        anchor = true
+        reasons.push(`max_power_w ${w}W within 10% of ${query.max_power_w}W`)
+      }
+    }
 
     let textSignals = 0
     const qm = query.manufacturer ? norm(query.manufacturer) : undefined

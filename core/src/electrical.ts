@@ -1,5 +1,5 @@
-import { ChargeController, Inverter, Panel, PlacedDevice } from './types'
-import { GroupInfo } from './topology'
+import { ChargeController, Connection, DcConverter, Inverter, Panel, PlacedDevice } from './types'
+import { GroupInfo, convertersFeedingTerminal } from './topology'
 
 export const STC_TEMP_C = 25
 export const COLD_TEMP_C = -10
@@ -263,11 +263,66 @@ export function resolveMpptSpec(inverter: Inverter, index: number): ResolvedMppt
   }
 }
 
+// Present a group's electricals as what the downstream device actually sees
+// through a chain of DC-DC converters: the converter MPPTs the array on its
+// input side and regulates its output inside the closest converter's window,
+// so Voc/Vmp collapse to output_max_v and current becomes W_out / V_out.
+// Efficiency: deduped by catalog row — two parallel boxes of the same model
+// (one per string) apply once, chained different models multiply.
+export function transformThroughConverters(e: Electricals, converters: DcConverter[]): Electricals {
+  if (converters.length === 0) return e
+  const unique = [...new Map(converters.map((c) => [c.id, c])).values()]
+  const eff = unique.reduce(
+    (m, c) => m * (c.efficiency > 0 && c.efficiency <= 1 ? c.efficiency : 1),
+    1
+  )
+  const out = converters[0] // closest to the destination regulates the DC bus
+  const v = out.output_max_v
+  const w = e.w * eff
+  return { v, voc: v, vocCold: v, w, a: v > 0 ? w / v : 0 }
+}
+
+// Resolve one placed inverter's per-input feeding: the direct groups plus,
+// for inputs reached through converter(s), the upstream group and the
+// catalog rows of every converter in the path. Shared by the client status
+// panel and the MCP design summary so both validate identically.
+export function buildInverterInputs(
+  placed: PlacedDevice,
+  inverter: Inverter,
+  groups: GroupInfo[],
+  devices: PlacedDevice[],
+  connections: Connection[],
+  converterCatalog: DcConverter[]
+): { groupsByInput: Map<number, GroupInfo>; convertersByInput: Map<number, DcConverter[]> } {
+  const groupsByInput = new Map<number, GroupInfo>()
+  const convertersByInput = new Map<number, DcConverter[]>()
+  for (const g of groups) {
+    if (g.destination?.deviceId === placed.id) groupsByInput.set(g.destination.input, g)
+  }
+  for (let i = 0; i < inverter.max_pv_inputs; i++) {
+    const chain = convertersFeedingTerminal({ deviceId: placed.id, terminal: `pv${i}+` }, devices, connections)
+    if (chain.length === 0) continue
+    const rows = chain
+      .map((c) => converterCatalog.find((x) => x.id === c.refId))
+      .filter((x): x is DcConverter => Boolean(x))
+    if (rows.length === 0) continue
+    convertersByInput.set(i, rows)
+    if (!groupsByInput.has(i)) {
+      // the string group terminating at the farthest (upstream) converter
+      const far = chain[chain.length - 1]
+      const g = groups.find((gg) => gg.destination?.deviceId === far.id)
+      if (g) groupsByInput.set(i, g)
+    }
+  }
+  return { groupsByInput, convertersByInput }
+}
+
 export function validatePlacedInverter(
   inverter: Inverter,
   groupsByInput: Map<number, GroupInfo>,
   panels: Map<string, Panel>,
-  batteryBankVoltages: number[] = []
+  batteryBankVoltages: number[] = [],
+  convertersByInput: Map<number, DcConverter[]> = new Map()
 ): InverterValidation {
   const n = inverter.max_pv_inputs
   const checks: MpptCheck[] = []
@@ -276,12 +331,25 @@ export function validatePlacedInverter(
   for (let i = 0; i < n; i++) {
     const group = groupsByInput.get(i)
     if (!group) continue
-    const e = computeGroupElectricals(group, panels)
+    const raw = computeGroupElectricals(group, panels)
+    const converters = convertersByInput.get(i) ?? []
+    const e = transformThroughConverters(raw, converters)
     totalW += e.w
     const spec = resolveMpptSpec(inverter, i)
-    const voc = upperLimitCheck(`Voc (cold ${COLD_TEMP_C}°C)`, e.vocCold, spec.maxV, 'V', 'Cold Voc')
+    const via = converters.length
+      ? ` (via ${converters.map((c) => c.model).join(' + ')})`
+      : ''
+    const voc = converters.length
+      ? upperLimitCheck('Voc', e.vocCold, spec.maxV, 'V', 'Converter output Voc')
+      : upperLimitCheck(`Voc (cold ${COLD_TEMP_C}°C)`, e.vocCold, spec.maxV, 'V', 'Cold Voc')
     const vmp = lowerLimitCheck('Vmp', e.v, spec.minV, 'V')
-    const amp = upperLimitCheck('Current', e.a, spec.maxA, 'A', 'Array current')
+    const amp = upperLimitCheck(
+      'Current',
+      e.a,
+      spec.maxA,
+      'A',
+      converters.length ? 'Converter output current' : 'Array current'
+    )
     const sub = [voc, vmp, amp]
     if (spec.maxW !== null) sub.push(upperLimitCheck('Power', e.w, spec.maxW, 'W', 'String power'))
     const statuses = sub.map((c) => c.status)
@@ -294,7 +362,7 @@ export function validatePlacedInverter(
     checks.push({
       label: spec.label,
       status: inputStatus,
-      detail: `Voc ${e.vocCold.toFixed(1)}V · Vmp ${e.v.toFixed(1)}V · ${e.a.toFixed(1)}A`,
+      detail: `Voc ${e.vocCold.toFixed(1)}V · Vmp ${e.v.toFixed(1)}V · ${e.a.toFixed(1)}A${via}`,
       ...(issues.length ? { issues } : {})
     })
   }
@@ -349,6 +417,49 @@ export function validatePlacedController(
     const bankCheck = bankVoltageCheck(controller.battery_v, batteryBankVoltages)
     if (bankCheck) checks.push(bankCheck)
   }
+
+  const status: CheckStatus = checks.some((c) => c.status === 'fail')
+    ? 'fail'
+    : checks.some((c) => c.status === 'warn')
+      ? 'warn'
+      : 'ok'
+
+  return { status, checks }
+}
+
+// DC-DC converter validation: the upstream array must live inside the
+// converter's input window and power rating; its regulated output current
+// (W_out ÷ output_max_v at the given efficiency) must fit max_output_a.
+export function validatePlacedDcConverter(
+  converter: DcConverter,
+  group: GroupInfo | null,
+  panels: Map<string, Panel>
+): InverterValidation {
+  const checks: MpptCheck[] = []
+
+  if (!group) {
+    checks.push({ label: 'Array input', status: 'warn', detail: 'no string connected' })
+  } else {
+    const e = computeGroupElectricals(group, panels)
+    checks.push({
+      label: 'Array input',
+      status: 'ok',
+      detail: `Voc ${e.vocCold.toFixed(1)}V · Vmp ${e.v.toFixed(1)}V · ${e.a.toFixed(1)}A`
+    })
+    checks.push(upperLimitCheck(`Voc (cold ${COLD_TEMP_C}°C)`, e.vocCold, converter.max_input_v, 'V', 'Cold Voc'))
+    checks.push(lowerLimitCheck('Vmp', e.v, converter.min_input_v, 'V'))
+    checks.push(upperLimitCheck('Input current', e.a, converter.max_input_a, 'A', 'Array current'))
+    checks.push(upperLimitCheck('Input power', e.w, converter.max_power_w, 'W', 'Input power'))
+    const eff = converter.efficiency > 0 && converter.efficiency <= 1 ? converter.efficiency : 1
+    const outA = converter.output_max_v > 0 ? (e.w * eff) / converter.output_max_v : 0
+    checks.push(upperLimitCheck('Output current', outA, converter.max_output_a, 'A', 'Converter output current'))
+  }
+
+  checks.push({
+    label: 'Output',
+    status: 'ok',
+    detail: `${converter.output_min_v}–${converter.output_max_v}V · ${converter.max_output_a}A · η ${Math.round(converter.efficiency * 100)}%`
+  })
 
   const status: CheckStatus = checks.some((c) => c.status === 'fail')
     ? 'fail'

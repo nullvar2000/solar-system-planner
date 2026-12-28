@@ -15,6 +15,7 @@ import { usePanelStore } from '../../store/panels'
 import { useInverterStore } from '../../store/inverters'
 import { useBatteryStore } from '../../store/batteries'
 import { useChargeControllerStore } from '../../store/chargeControllers'
+import { useDcConverterStore } from '../../store/dcConverters'
 import { useProjectStore } from '../../store/projects'
 
 export function AppShell() {
@@ -22,6 +23,7 @@ export function AppShell() {
   const { fetchInverters } = useInverterStore()
   const { fetchBatteries } = useBatteryStore()
   const { fetchControllers } = useChargeControllerStore()
+  const { fetchConverters } = useDcConverterStore()
   const { fetchProjects } = useProjectStore()
   const selectedConnectionId = useCanvasStore((s) => s.selectedConnectionId)
 
@@ -30,8 +32,9 @@ export function AppShell() {
     fetchInverters()
     fetchBatteries()
     fetchControllers()
+    fetchConverters()
     fetchProjects()
-  }, [fetchPanels, fetchInverters, fetchBatteries, fetchControllers, fetchProjects])
+  }, [fetchPanels, fetchInverters, fetchBatteries, fetchControllers, fetchConverters, fetchProjects])
 
   return (
     <>

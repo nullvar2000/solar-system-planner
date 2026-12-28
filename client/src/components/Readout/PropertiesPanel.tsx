@@ -4,6 +4,7 @@ import { usePanelStore } from '../../store/panels'
 import { useInverterStore } from '../../store/inverters'
 import { useBatteryStore } from '../../store/batteries'
 import { useChargeControllerStore } from '../../store/chargeControllers'
+import { useDcConverterStore } from '../../store/dcConverters'
 import { bankElectricals } from '@solar/core'
 import { deviceShortLabel } from '@solar/core'
 import { PlacedDevice } from '@solar/core'
@@ -42,6 +43,7 @@ export function PropertiesPanel() {
   const { inverters } = useInverterStore()
   const { batteries } = useBatteryStore()
   const { controllers } = useChargeControllerStore()
+  const { converters } = useDcConverterStore()
 
   const [lengthDraft, setLengthDraft] = useState('')
 
@@ -125,6 +127,10 @@ export function PropertiesPanel() {
   const controller =
     selected.kind === 'charge-controller' && selected.refId !== null
       ? controllers.find((c) => c.id === selected.refId)
+      : undefined
+  const converter =
+    selected.kind === 'dc-converter' && selected.refId !== null
+      ? converters.find((c) => c.id === selected.refId)
       : undefined
   const battery =
     selected.kind === 'battery' && selected.refId !== null
@@ -236,6 +242,31 @@ export function PropertiesPanel() {
       )}
       {selected.kind === 'charge-controller' && !controller && (
         <p className="text-sm text-gray-400 mb-3">Charge controller model not found in catalog</p>
+      )}
+
+      {selected.kind === 'dc-converter' && converter && (
+        <>
+          <p className="text-sm font-semibold text-gray-800 mb-2">
+            {converter.manufacturer} {converter.model}
+          </p>
+          <table className="w-full text-sm mb-3">
+            <tbody>
+              <SpecRow label="Input window" value={`${converter.min_input_v}–${converter.max_input_v} V`} />
+              <SpecRow label="Max input" value={`${converter.max_input_a} A`} />
+              <SpecRow label="Output window" value={`${converter.output_min_v}–${converter.output_max_v} V`} />
+              <SpecRow label="Max output" value={`${converter.max_output_a} A`} />
+              <SpecRow label="Max power" value={`${converter.max_power_w} W`} />
+              <SpecRow label="Efficiency" value={`${Math.round(converter.efficiency * 100)} %`} />
+            </tbody>
+          </table>
+          <p className="text-sm text-gray-500 mb-3">
+            String the array into IN (top); the regulated OUT (bottom) feeds the power
+            station&rsquo;s PV input. The two sides never connect directly.
+          </p>
+        </>
+      )}
+      {selected.kind === 'dc-converter' && !converter && (
+        <p className="text-sm text-gray-400 mb-3">DC converter model not found in catalog</p>
       )}
 
       {selected.kind === 'battery' && battery && (
