@@ -14,6 +14,11 @@ COPY mcp/package.json mcp/
 RUN pnpm install --frozen-lockfile
 
 COPY . .
+# Optional: bake the SPA's bearer token so the UI works against an auth-enabled
+# deployment (see deploy/README.md — anyone who can pull the image can read the
+# token out of the bundle, so only build/push this privately).
+ARG VITE_API_TOKEN=""
+ENV VITE_API_TOKEN=$VITE_API_TOKEN
 RUN pnpm build
 
 FROM node:22-bookworm-slim
