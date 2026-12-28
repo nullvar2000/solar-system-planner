@@ -1,0 +1,60 @@
+# TODO — ideas backlog
+
+Living backlog of ideas **not yet scheduled** (the 10-phase + circuit-layout roadmap in
+`PLAN.md` is complete; see its §"Open Items" for defaults already in effect).
+Seed collected 2026-12-28 while validating the deployed cluster: cataloging real
+gear (Seraphim SRP-450-BTE-BG, ECO-WORTHY ECOM195W, Bluetti Apex 300/200) and
+building all-in-one demos (projects "Apex 300 + Seraphim 450", "Apex 300 + 5×
+ECO-WORTHY 195W", "Apex 200 — 4S Seraphim + 2S ECO-WORTHY").
+
+## Electrical model gaps
+
+1. **Per-input MPPT ratings.** The inverter catalog gives every MPPT input *one*
+   shared window (`mppt_min_v/mppt_max_v/max_input_a`). Bluetti's Apex 200 breaks it:
+   asymmetric inputs — MC4 60–280 V/16 A/2,000 W **and** XT60 12–60 V/25 A/1,000 W.
+   Current row is a union-window compromise (12–280 V, 16 A = min of both). Fix:
+   per-input `{vmin, vmax, amps, watts}[]`; tooltips should then name the physical
+   input ("15.1 A / 16 A on MC4").
+2. **DC-DC converter / PV optimizer device kind** (e.g. Bluetti SolarX 4K): `pv±`
+   in, `pv±` out, vin/vout limits + efficiency. Unblocks two real cases: retrofitting
+   existing high-Voc roof arrays onto power stations, and using the spare ECO-WORTHY
+   panel in the Apex 300 demo (project #4) legally.
+3. **All-in-one units are simulatable today** (documented recipe: inverter row with
+   MPPT-shaped PV input + `battery_voltage` bus, plus a $0 built-in battery row on
+   `bat±`; expansion packs are just parallel batteries). But nothing groups the two
+   placed devices as one product — consider a `unit` tag on `PlacedDevice` for
+   BOM/canvas grouping instead of a new DeviceKind (the fusion buys no extra
+   validation fidelity).
+4. **AC sources are not modeled** — the inverter `ac` terminal is decorative
+   (PLAN §Open Items). Power stations want AC-input charging, generator input,
+   grid/UPS bypass; loads currently live in a panel, not on the canvas.
+
+## Catalog & data
+
+- **Component flag for catalog rows**: all-in-one built-in batteries are priced $0
+  so unit prices stay honest; a real "component of <parent>" relation would be
+  cleaner in BOM.
+- **Model disambiguation convention**: vendors reuse one part number across
+  incompatible generations — ECO-WORTHY "ECOM195W" exists as 24.5 V/20.2 V and
+  21.6 V/18.0 V variants in different body sizes (added row uses
+  `ECOM195W (2024 label)` from the physical nameplate). Decide a suffix convention.
+- **Nameplate-first policy**: label photos beat vendor pages/datasheets (both were
+  wrong for the user's ECOM195W); `catalog.find_similar` near-matches (same bus
+  chemistry/size family, e.g. Apex 300 built-in vs B300K) still deserve new rows —
+  the guard is a prompt to decide, not a veto.
+
+## UI
+
+- **Show validation failures on the canvas**, not only in SystemStatus: color the
+  offending MPPT terminal red/amber on `DeviceNode` and surface the `issues` there.
+- Hover tooltips on failing/warn checks: **done** in 0.2.0
+  (`MpptCheck.issues`, MCP `projects.validate` passes them through since 0.2.1).
+
+## Ops (cluster, not app code)
+
+- Releasing: bump the 5 `package.json` versions → merge → `git tag vX.Y.Z` → CI
+  publishes semver images. The Flux `ImageUpdateAutomation` for solar opens a PR on
+  branch `fluxcd-solar-image-update` in `nullvar2000/kubernetes`; that PR (or a
+  manual image bump there + force-reconcile) is what actually deploys. Force-reconcile
+  on the ImageRepository did *not* visibly speed the 24 h scan — consider shortening
+  its interval.
