@@ -14,6 +14,18 @@ export interface Panel {
   price: number
 }
 
+// Optional per-MPPT-input rating override, index-aligned with the inputs
+// (a null/absent entry inherits the global mppt_min_v/mppt_max_v/max_input_a).
+// Needed for units with asymmetric PV inputs — e.g. Bluetti Apex 200:
+// MC4 60–280 V/16 A/2,000 W plus XT60 12–60 V/25 A/1,000 W.
+export interface MpptInputRating {
+  name?: string
+  min_v: number
+  max_v: number
+  max_a: number
+  max_w?: number
+}
+
 export interface Inverter {
   id: number
   manufacturer: string
@@ -25,6 +37,7 @@ export interface Inverter {
   max_pv_inputs: number
   battery_voltage: number
   price: number
+  mppt_inputs?: (MpptInputRating | null)[] | null
 }
 
 export interface ChargeController {

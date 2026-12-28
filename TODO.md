@@ -9,12 +9,14 @@ ECO-WORTHY 195W", "Apex 200 — 4S Seraphim + 2S ECO-WORTHY").
 
 ## Electrical model gaps
 
-1. **Per-input MPPT ratings.** The inverter catalog gives every MPPT input *one*
-   shared window (`mppt_min_v/mppt_max_v/max_input_a`). Bluetti's Apex 200 breaks it:
-   asymmetric inputs — MC4 60–280 V/16 A/2,000 W **and** XT60 12–60 V/25 A/1,000 W.
-   Current row is a union-window compromise (12–280 V, 16 A = min of both). Fix:
-   per-input `{vmin, vmax, amps, watts}[]`; tooltips should then name the physical
-   input ("15.1 A / 16 A on MC4").
+1. **Per-input MPPT ratings** — **done in 0.3.0**: `Inverter.mppt_inputs` is a
+   positional `(MpptInputRating | null)[]` (`name`/`min_v`/`max_v`/`max_a`/`max_w?`);
+   null/absent inherits the global fields. `resolveMpptSpec` feeds
+   `validatePlacedInverter`, check labels name the physical input
+   ("MPPT 1 (MC4)"), per-input watt caps are checked as "String power".
+   Server stores JSON in a nullable TEXT column via the new `addColumn()`
+   best-effort ALTER (no DB reset); MCP `catalog.add/update` accept it; the
+   inverter editor has per-input override rows (blank = inherit).
 2. **DC-DC converter / PV optimizer device kind** (e.g. Bluetti SolarX 4K): `pv±`
    in, `pv±` out, vin/vout limits + efficiency. Unblocks two real cases: retrofitting
    existing high-Voc roof arrays onto power stations, and using the spare ECO-WORTHY

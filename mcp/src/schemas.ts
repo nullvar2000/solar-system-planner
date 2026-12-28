@@ -17,6 +17,16 @@ export const panelSchema = z.object({
   price: z.number().min(0).default(0)
 })
 
+// Per-input override, index-aligned with MPPT inputs; a null entry inherits
+// the global mppt_min_v/mppt_max_v/max_input_a for that input.
+export const mpptInputRatingSchema = z.object({
+  name: z.string().min(1).optional(),
+  min_v: z.number().min(0),
+  max_v: z.number().positive(),
+  max_a: z.number().positive(),
+  max_w: z.number().positive().optional()
+})
+
 export const inverterSchema = z.object({
   manufacturer: z.string().min(1),
   model: z.string().min(1),
@@ -27,7 +37,8 @@ export const inverterSchema = z.object({
   // 0 = battery-only (no built-in charge controller; pair with an external one)
   max_pv_inputs: z.number().int().min(0).default(1),
   battery_voltage: z.number().min(0).default(0),
-  price: z.number().min(0).default(0)
+  price: z.number().min(0).default(0),
+  mppt_inputs: z.array(mpptInputRatingSchema.nullable()).nullable().optional()
 })
 
 export const batterySchema = z.object({

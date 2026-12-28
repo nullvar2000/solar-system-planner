@@ -71,6 +71,34 @@ describe('inverters API', () => {
     expect(found.battery_voltage).toBe(24)
   })
 
+  it('round-trips per-input mppt_inputs overrides', async () => {
+    const mpptInputs = [
+      { name: 'MC4', min_v: 60, max_v: 280, max_a: 16, max_w: 2000 },
+      { name: 'XT60', min_v: 12, max_v: 60, max_a: 25, max_w: 1000 }
+    ]
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/inverters',
+      payload: { ...inverterBody, model: 'PM-dual', mppt_inputs: mpptInputs }
+    })
+    expect(res.statusCode).toBe(200)
+    const created = res.json()
+    expect(created.mppt_inputs).toEqual(mpptInputs)
+
+    const listed = await app.inject({ method: 'GET', url: '/api/inverters' })
+    const found = listed.json().find((i: { id: number }) => i.id === created.id)
+    expect(found.mppt_inputs).toEqual(mpptInputs)
+
+    const cleared = await app.inject({
+      method: 'PUT',
+      url: `/api/inverters/${created.id}`,
+      payload: { ...inverterBody, model: 'PM-dual', mppt_inputs: null }
+    })
+    expect(cleared.json().mppt_inputs).toBeNull()
+
+    await app.inject({ method: 'DELETE', url: `/api/inverters/${created.id}` })
+  })
+
   it('deletes an inverter', async () => {
     const res = await app.inject({ method: 'DELETE', url: `/api/inverters/${createdId}` })
     expect(res.json()).toEqual({ success: true })
